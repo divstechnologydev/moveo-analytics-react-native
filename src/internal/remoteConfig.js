@@ -21,20 +21,26 @@ const REMOTE_CONFIG_PATH = "/api/remote-config";
  */
 export async function fetchRemoteConfig({ eventServiceUrl, token, timeoutMs }) {
   const address = `${eventServiceUrl}${REMOTE_CONFIG_PATH}`;
+  const limit = timeLimit(timeoutMs);
   let response;
   try {
-    response = await axios.get(address, {
-      params: { platform: "react-native", lib_version: LIB_VERSION },
-      headers: { Authorization: token, "Cache-Control": "no-store" },
-      timeout: timeoutMs,
-    });
+    response = await Promise.race([
+      axios.get(address, {
+        params: { platform: "react-native", lib_version: LIB_VERSION },
+        headers: { Authorization: token, "Cache-Control": "no-store" },
+        timeout: timeoutMs,
+        signal: limit.signal,
+      }),
+      limit.passed,
+    ]);
   } catch (error) {
     if (!error || !error.response) {
       // No response at all: no network, or the time limit passed.
-      const reason = (error && error.message) || "no response";
-      return { failure: reason, mayPass: true };
+      return { failure: noResponseReason(error, timeoutMs), mayPass: true };
     }
     response = error.response;
+  } finally {
+    limit.clear();
   }
 
   // The other SDKs refuse to follow a redirect. This one cannot: React
@@ -58,6 +64,43 @@ export async function fetchRemoteConfig({ eventServiceUrl, token, timeoutMs }) {
     return { failure: "the response is not a JSON object", mayPass: false };
   }
   return { remoteConfig };
+}
+
+const TIME_LIMIT_PASSED = Object.freeze({ timeLimitPassed: true });
+
+/**
+ * A limit on the request as a whole. axios's own `timeout` is not one on
+ * every HTTP stack: under Node it only limits how long the connection may
+ * stay idle, so a response that keeps arriving slowly would never run out of
+ * time. `passed` rejects when the limit is reached, and the request is then
+ * abandoned where the platform can do that.
+ */
+function timeLimit(timeoutMs) {
+  const controller = typeof AbortController === "function" ? new AbortController() : null;
+  let timer;
+  const passed = new Promise((resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(TIME_LIMIT_PASSED);
+      if (controller) {
+        controller.abort();
+      }
+    }, timeoutMs);
+  });
+  return {
+    signal: controller ? controller.signal : undefined,
+    passed,
+    clear: () => clearTimeout(timer),
+  };
+}
+
+function noResponseReason(error, timeoutMs) {
+  const timedOut =
+    error === TIME_LIMIT_PASSED ||
+    (error && (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT"));
+  if (timedOut) {
+    return `no response within ${timeoutMs}ms`;
+  }
+  return (error && error.message) || "no response";
 }
 
 /**

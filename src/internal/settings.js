@@ -1,9 +1,12 @@
 /**
- * The allowed range and the built-in default of each numeric setting. This is
+ * Each numeric setting: its allowed range and built-in default, the key it is
+ * held under, and the name of its field in a Remote Config response. This is
  * the only place they are written down; nothing read at run time can widen
- * them.
+ * the ranges.
  */
 export const PREDICT_TIMEOUT_MS = Object.freeze({
+  key: "predictTimeoutMs",
+  remoteField: "predict_timeout_ms",
   name: "Predict timeout",
   unit: "ms",
   min: 100,
@@ -12,12 +15,16 @@ export const PREDICT_TIMEOUT_MS = Object.freeze({
 });
 
 export const MAX_BUFFER_SIZE = Object.freeze({
+  key: "maxBufferSize",
+  remoteField: "max_buffer_size",
   name: "Max buffer size",
   unit: " events",
   min: 10,
   max: 5000,
   default: 500,
 });
+
+const NUMERIC_SETTINGS = [PREDICT_TIMEOUT_MS, MAX_BUFFER_SIZE];
 
 /**
  * The Remote Config held in a response body of the Event Service, or null
@@ -32,18 +39,14 @@ export function remoteConfigFrom(body) {
   const remoteConfig = {
     version: Number.isInteger(body.version) && body.version > 0 ? body.version : 0,
   };
-  for (const { key, field, range } of REMOTE_FIELDS) {
-    if (Number.isInteger(body[field])) {
-      remoteConfig[key] = clamp(body[field], range);
+  for (const setting of NUMERIC_SETTINGS) {
+    const received = body[setting.remoteField];
+    if (Number.isInteger(received)) {
+      remoteConfig[setting.key] = clamp(received, setting);
     }
   }
   return Object.freeze(remoteConfig);
 }
-
-const REMOTE_FIELDS = [
-  { key: "predictTimeoutMs", field: "predict_timeout_ms", range: PREDICT_TIMEOUT_MS },
-  { key: "maxBufferSize", field: "max_buffer_size", range: MAX_BUFFER_SIZE },
-];
 
 /**
  * The one place an SDK instance holds what decides its behaviour: the Token,
@@ -102,51 +105,52 @@ export class Settings {
   }
 
   setPredictTimeout(timeoutMs) {
-    this.setOption("predictTimeoutMs", timeoutMs, PREDICT_TIMEOUT_MS);
+    this.setOption(PREDICT_TIMEOUT_MS, timeoutMs);
   }
 
   setMaxBufferSize(size) {
-    this.setOption("maxBufferSize", size, MAX_BUFFER_SIZE);
+    this.setOption(MAX_BUFFER_SIZE, size);
   }
 
   /** The longest `predict` waits for the prediction request, in milliseconds. */
   get predictTimeoutMs() {
-    return this.inEffect("predictTimeoutMs", PREDICT_TIMEOUT_MS).value;
+    return this.inEffect(PREDICT_TIMEOUT_MS).value;
   }
 
   /** The number of buffered events at which a flush is forced. */
   get maxBufferSize() {
-    return this.inEffect("maxBufferSize", MAX_BUFFER_SIZE).value;
+    return this.inEffect(MAX_BUFFER_SIZE).value;
   }
 
   /** The value in effect for one setting, and where it comes from. */
-  inEffect(key, range) {
+  inEffect(setting) {
+    const { key } = setting;
     if (this.remoteConfig && this.remoteConfig[key] !== undefined) {
       return { value: this.remoteConfig[key], source: "Remote Config" };
     }
     if (this.options[key] !== undefined) {
       return { value: this.options[key], source: "Option" };
     }
-    return { value: range.default, source: "default" };
+    return { value: setting.default, source: "default" };
   }
 
   /**
    * Sets one numeric Option: a whole number is clamped to the range, anything
    * else is ignored and the Option keeps what it had.
    */
-  setOption(key, requested, range) {
-    const { name, unit } = range;
+  setOption(setting, requested) {
+    const { key, name, unit } = setting;
     if (!Number.isInteger(requested)) {
-      const kept = this.options[key] ?? range.default;
+      const kept = this.options[key] ?? setting.default;
       this.log(
         `${name} ${asLogged(requested)} is not a whole number; keeping ${kept}${unit}.`
       );
       return;
     }
-    const applied = clamp(requested, range);
+    const applied = clamp(requested, setting);
     if (applied !== requested) {
       this.log(
-        `${name} ${requested}${unit} is outside ${range.min} to ${range.max}${unit}; ` +
+        `${name} ${requested}${unit} is outside ${setting.min} to ${setting.max}${unit}; ` +
           `using ${applied}${unit}.`
       );
     }
@@ -155,12 +159,9 @@ export class Settings {
   }
 
   logValuesInEffect() {
-    const values = [
-      ["predictTimeoutMs", PREDICT_TIMEOUT_MS],
-      ["maxBufferSize", MAX_BUFFER_SIZE],
-    ].map(([key, range]) => {
-      const { value, source } = this.inEffect(key, range);
-      return `${range.name}: ${value}${range.unit} (${source}).`;
+    const values = NUMERIC_SETTINGS.map((setting) => {
+      const { value, source } = this.inEffect(setting);
+      return `${setting.name}: ${value}${setting.unit} (${source}).`;
     });
     this.log(
       [`Remote Config version ${this.remoteConfigVersion}.`, ...values].join(" ")

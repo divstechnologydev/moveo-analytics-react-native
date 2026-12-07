@@ -87,7 +87,7 @@ describe("a Remote Config fetch that fails", () => {
     [{ status: 401 }, "Remote Config fetch failed: HTTP status 401."],
     [{ status: 503 }, "Remote Config fetch failed: HTTP status 503."],
     [{ rawBody: "[]" }, "Remote Config fetch failed: the response is not a JSON object."],
-    [{ hold: true }, `Remote Config fetch failed: timeout of ${FETCH_TIMEOUT_MS}ms exceeded.`],
+    [{ hold: true }, `Remote Config fetch failed: no response within ${FETCH_TIMEOUT_MS}ms.`],
   ])("answered with %p logs %p", async (response, line) => {
     const { logs } = await startLoggingSdk({ remoteConfig: response });
 
@@ -111,6 +111,23 @@ describe("a Remote Config fetch that fails", () => {
     expect(gaveUpAfter).toBeLessThan(550);
     expect(logs).not.toContain(received(3));
   });
+});
+
+test("the time limit is for the whole request: a response that keeps arriving slowly past it is given up on", async () => {
+  const builtAt = Date.now();
+  const { logs } = await startLoggingSdk({
+    // About 40 characters, 1.2 seconds in all, never idle for long.
+    remoteConfig: { trickleMs: 30, body: { version: 3, predict_timeout_ms: 200 } },
+    remoteConfigRetryDelayMs: 5000,
+  });
+
+  await waitUntil(() => failures(logs).length > 0);
+  const gaveUpAfter = Date.now() - builtAt;
+  await sleep(1300);
+
+  expect(gaveUpAfter).toBeGreaterThanOrEqual(FETCH_TIMEOUT_MS - 10);
+  expect(gaveUpAfter).toBeLessThan(600);
+  expect(logs).toEqual([`Remote Config fetch failed: no response within ${FETCH_TIMEOUT_MS}ms.`]);
 });
 
 describe("the retry", () => {

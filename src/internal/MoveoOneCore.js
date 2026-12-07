@@ -18,6 +18,48 @@ export const PRODUCTION_ENVIRONMENT = Object.freeze({
 });
 
 /**
+ * Starts a Remote Config request in the background unless the SDK's Token is
+ * blank or a Remote Config is already held for it. Whether to fetch is
+ * decided from what `sdk.settings` holds alone; no record of requests under
+ * way is kept, so two calls in quick succession can each start a request, and
+ * both responses carry the same values.
+ *
+ * Returns at once, and nothing it starts can throw or reject into the caller.
+ * Only creating an SDK instance and `initialize` call it.
+ */
+function fetchRemoteConfigIfNeeded(sdk, { isRetry = false } = {}) {
+  const { settings, environment } = sdk;
+  const token = settings.token;
+  if (typeof token !== "string" || token.trim() === "" || settings.hasRemoteConfig) {
+    return;
+  }
+  fetchRemoteConfig({
+    eventServiceUrl: environment.eventServiceUrl,
+    token,
+    timeoutMs: environment.remoteConfigTimeoutMs,
+  })
+    .then((result) => {
+      if (settings.token !== token) {
+        sdk.log("Remote Config response discarded: the Token has changed.");
+        return;
+      }
+      if (result.remoteConfig) {
+        settings.setRemoteConfig(result.remoteConfig);
+        return;
+      }
+      sdk.log(`Remote Config fetch failed: ${result.failure}.`);
+      if (result.mayPass && !isRetry) {
+        setTimeout(() => {
+          if (settings.token === token) {
+            fetchRemoteConfigIfNeeded(sdk, { isRetry: true });
+          }
+        }, environment.remoteConfigRetryDelayMs);
+      }
+    })
+    .catch(() => {});
+}
+
+/**
  * The whole SDK, with its environment passed in. Internal: Integrators use
  * `MoveoOne`, which fixes the environment to production.
  */
@@ -37,57 +79,16 @@ export class MoveoOneCore {
     this.sessionId = "";
     this.customPush = false;
     this.calculateLatencyFlag = true; // Default to true
-    this.fetchRemoteConfigIfNeeded();
+    fetchRemoteConfigIfNeeded(this);
   }
 
   initialize(token) {
     this.settings.setToken(token);
-    this.fetchRemoteConfigIfNeeded();
+    fetchRemoteConfigIfNeeded(this);
   }
 
   getToken() {
     return this.settings.token;
-  }
-
-  /**
-   * Starts a Remote Config request in the background unless the Token is
-   * blank or a Remote Config is already held for it. Whether to fetch is
-   * decided from what `settings` holds alone; no record of requests under way
-   * is kept, so two calls in quick succession can each start a request, and
-   * both responses carry the same values.
-   *
-   * Returns at once, and nothing it starts can throw or reject into the
-   * caller.
-   */
-  fetchRemoteConfigIfNeeded({ isRetry = false } = {}) {
-    const token = this.settings.token;
-    if (typeof token !== "string" || token.trim() === "" || this.settings.hasRemoteConfig) {
-      return;
-    }
-    fetchRemoteConfig({
-      eventServiceUrl: this.environment.eventServiceUrl,
-      token,
-      timeoutMs: this.environment.remoteConfigTimeoutMs,
-    })
-      .then((result) => {
-        if (this.settings.token !== token) {
-          this.log("Remote Config response discarded: the Token has changed.");
-          return;
-        }
-        if (result.remoteConfig) {
-          this.settings.setRemoteConfig(result.remoteConfig);
-          return;
-        }
-        this.log(`Remote Config fetch failed: ${result.failure}.`);
-        if (result.mayPass && !isRetry) {
-          setTimeout(() => {
-            if (this.settings.token === token) {
-              this.fetchRemoteConfigIfNeeded({ isRetry: true });
-            }
-          }, this.environment.remoteConfigRetryDelayMs);
-        }
-      })
-      .catch(() => {});
   }
 
   setLogging(enabled) {

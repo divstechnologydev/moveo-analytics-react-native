@@ -10,6 +10,8 @@ import http from "http";
  *   { status, headers }                       answer with extra headers, such
  *                                             as a redirect's `Location`
  *   { rawBody: "text" }                       answer with this text as it is
+ *   { trickleMs: 50, ... }                    answer at once, but send the body
+ *                                             one character every 50 ms
  *   { hold: true }                            accept the request, never answer
  *   { drop: true }                            close the connection, no answer
  *   (request) => response                     decide per request
@@ -65,7 +67,22 @@ export async function startTestServer() {
         "Content-Type": "application/json",
         ...response.headers,
       });
-      res.end(response.rawBody ?? JSON.stringify(response.body ?? {}));
+      const text = response.rawBody ?? JSON.stringify(response.body ?? {});
+      if (!response.trickleMs) {
+        res.end(text);
+        return;
+      }
+      let sent = 0;
+      const timer = setInterval(() => {
+        if (sent < text.length) {
+          res.write(text[sent++]);
+        } else {
+          clearInterval(timer);
+          timers.delete(timer);
+          res.end();
+        }
+      }, response.trickleMs);
+      timers.add(timer);
     };
     if (response.delayMs) {
       const timer = setTimeout(() => {
