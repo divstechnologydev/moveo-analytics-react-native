@@ -63,9 +63,9 @@ describe("predict", () => {
     expect(result).toEqual({
       success: false,
       status: "timeout",
-      message: "Request timed out after 400ms",
+      message: "Request timed out after 500ms",
     });
-    expect(waited).toBeGreaterThanOrEqual(390);
+    expect(waited).toBeGreaterThanOrEqual(490);
     expect(waited).toBeLessThan(1500);
   });
 
@@ -202,7 +202,7 @@ describe("predict", () => {
       await sdk.predict(MODEL);
 
       const [report] = await server.waitForRequests("POST", LATENCY_PATH);
-      expect(report.body.total_execution_time_ms).toBeGreaterThanOrEqual(390);
+      expect(report.body.total_execution_time_ms).toBeGreaterThanOrEqual(490);
     });
 
     test("with calculateLatency(false), no latency report is sent", async () => {

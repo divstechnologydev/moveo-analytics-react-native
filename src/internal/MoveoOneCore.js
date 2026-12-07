@@ -1,6 +1,7 @@
 import axios from "axios";
 
 import { version as LIB_VERSION } from "../../package.json";
+import { Settings } from "./settings";
 
 /**
  * Where an SDK instance sends its requests and its log lines. Integrators
@@ -26,7 +27,7 @@ export class MoveoOneCore {
     this.buffer = [];
     this.logging = false;
     this.flushInterval = 10 * 1000; // 10 seconds
-    this.maxThreshold = 500;
+    this.settings = new Settings((line) => this.log(line));
     this.flushTimeout = null;
     this.started = false;
     this.context = "";
@@ -53,6 +54,22 @@ export class MoveoOneCore {
     } else {
       this.flushInterval = interval;
     }
+  }
+
+  /**
+   * Sets the longest `predict` waits for the prediction request.
+   * @param {number} timeoutMs - whole milliseconds, 100 to 5000
+   */
+  setPredictTimeout(timeoutMs) {
+    this.settings.setPredictTimeout(timeoutMs);
+  }
+
+  /**
+   * Sets the number of buffered events at which a flush is forced.
+   * @param {number} size - whole number of events, 10 to 5000
+   */
+  setMaxBufferSize(size) {
+    this.settings.setMaxBufferSize(size);
   }
 
   isCustomFlush() {
@@ -151,7 +168,7 @@ export class MoveoOneCore {
 
   flushOrRecord(isStopOrStart) {
     if (!this.customPush) {
-      if (this.buffer.length >= this.maxThreshold || isStopOrStart) {
+      if (this.buffer.length >= this.settings.maxBufferSize || isStopOrStart) {
         this.flush();
       } else {
         if (!this.flushTimeout) {
@@ -329,9 +346,10 @@ export class MoveoOneCore {
     // Record start time for latency calculation
     const startTime = performance.now();
     
+    // The timeout in effect when this call starts applies to all of it
+    const timeoutMs = this.settings.predictTimeoutMs;
+
     try {
-      const timeoutMs = 400; // 400ms
-      
       const response = await axios({
         method: "post",
         url: `${this.environment.dolphinUrl}/api/models/${encodeURIComponent(modelId)}/predict`,
@@ -411,7 +429,7 @@ export class MoveoOneCore {
         const result = {
           success: false,
           status: "timeout",
-          message: "Request timed out after 400ms"
+          message: `Request timed out after ${timeoutMs}ms`
         };
         
         // Send latency data asynchronously if enabled (including timeout)

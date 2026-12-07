@@ -93,6 +93,27 @@ describe("MoveoOne, as Integrators construct it", () => {
     expect(typeof MoveoOne.getInstance).toBe("function");
   });
 
+  test("the predict timeout and the max buffer size can be set on an Integrator's instance", () => {
+    const MoveoOne = loadMoveoOne();
+    const sdk = MoveoOne.getInstance("token-a");
+    const printed = jest.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      sdk.setLogging(true);
+
+      expect(sdk.setPredictTimeout(800)).toBeUndefined();
+      expect(sdk.setMaxBufferSize(100)).toBeUndefined();
+      sdk.setPredictTimeout(50);
+      sdk.setMaxBufferSize("many");
+
+      expect(printed.mock.calls).toEqual([
+        ["MoveoOne ->", "Predict timeout 50ms is outside 100ms to 5000ms; using 100ms."],
+        ["MoveoOne ->", 'Max buffer size "many" is not a whole number; keeping 100 events.'],
+      ]);
+    } finally {
+      printed.mockRestore();
+    }
+  });
+
   test("neither the constructor nor getInstance takes anything but a token", () => {
     const MoveoOne = loadMoveoOne();
 

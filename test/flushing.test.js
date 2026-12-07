@@ -59,4 +59,35 @@ describe("flushing events to the Event Service", () => {
       "track",
     ]);
   }, 10000);
+
+  test.each([4999, 60001])(
+    "setFlushInterval refuses %i and the interval stays as it was",
+    async (refused) => {
+      const { sdk, server, logs } = await startSdk();
+      sdk.setLogging(true);
+      sdk.setFlushInterval(5000);
+
+      sdk.setFlushInterval(refused);
+      expect(logs).toEqual(["Flush interval must be between 5000ms and 60000ms."]);
+
+      const startedAt = Date.now();
+      sdk.start("checkout_screen");
+      sdk.track("checkout_screen", tap("pay"));
+
+      const [request] = await server.waitForRequests("POST", EVENTS_PATH, {
+        timeoutMs: 7000,
+      });
+      expect(request.time - startedAt).toBeGreaterThanOrEqual(4900);
+    },
+    10000
+  );
+
+  test("setFlushInterval accepts its upper limit of 60000 without a word", async () => {
+    const { sdk, logs } = await startSdk();
+    sdk.setLogging(true);
+
+    sdk.setFlushInterval(60000);
+
+    expect(logs).toEqual([]);
+  });
 });
