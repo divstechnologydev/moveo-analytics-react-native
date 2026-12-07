@@ -7,7 +7,7 @@ export const EVENTS_PATH = "/api/analytic/event";
 export const LATENCY_PATH = "/api/prediction-latency";
 export const predictPath = (modelId) => `/api/models/${modelId}/predict`;
 
-const open = [];
+const toTearDown = [];
 
 /**
  * Starts a server of its own and builds an SDK instance of its own that sends
@@ -23,7 +23,7 @@ export async function startSdk({ token = TOKEN } = {}) {
     dolphinUrl: server.url,
     log: (line) => logs.push(line),
   });
-  open.push({ sdk, server });
+  toTearDown.push({ sdk, server });
   return { sdk, server, logs };
 }
 
@@ -33,7 +33,7 @@ export function sleep(ms) {
 }
 
 afterEach(async () => {
-  for (const { sdk, server } of open.splice(0)) {
+  for (const { sdk, server } of toTearDown.splice(0)) {
     // flush() is the public way to cancel a pending flush timer.
     sdk.flush();
     await server.close();

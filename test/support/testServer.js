@@ -37,9 +37,7 @@ export async function startTestServer() {
   });
 
   function answer(request, req, res) {
-    const configured = responses.find(
-      (entry) => entry.method === request.method && entry.path === request.path
-    );
+    const configured = responses.find(matcher(request.method, request.path));
     const response = configured ? configured.response : {};
     if (response.hold) {
       return;
@@ -93,9 +91,7 @@ export async function startTestServer() {
 
     /** Sets the response for a method and path, replacing any earlier one. */
     respondTo(method, path, response) {
-      const existing = responses.find(
-        (entry) => entry.method === method && entry.path === path
-      );
+      const existing = responses.find(matcher(method, path));
       if (existing) {
         existing.response = response;
       } else {
@@ -140,8 +136,9 @@ export async function startTestServer() {
   };
 }
 
+/** Matches anything that has the given method and path. */
 function matcher(method, path) {
-  return (request) => request.method === method && request.path === path;
+  return (entry) => entry.method === method && entry.path === path;
 }
 
 function parseBody(text) {

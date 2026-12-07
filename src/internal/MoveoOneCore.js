@@ -6,11 +6,11 @@ import { version as LIB_VERSION } from "../../package.json";
  * Where an SDK instance sends its requests and its log lines. Integrators
  * always get this one, through `MoveoOne`; only the tests build another.
  */
-export const PRODUCTION_ENVIRONMENT = {
+export const PRODUCTION_ENVIRONMENT = Object.freeze({
   eventServiceUrl: "https://api.moveo.one",
   dolphinUrl: "https://dolphin-prod-229920351162.europe-west1.run.app",
   log: (msg) => console.log("MoveoOne ->", msg),
-};
+});
 
 /**
  * The whole SDK, with its environment passed in. Internal: Integrators use

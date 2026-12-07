@@ -1,5 +1,5 @@
 import { MoveoOne } from "../src/MoveoOne";
-import { TOKEN, startSdk } from "./support/testSdk";
+import { EVENTS_PATH, TOKEN, startSdk } from "./support/testSdk";
 
 describe("logging", () => {
   test("with logging on, the SDK's lines reach the function given at construction", async () => {
@@ -16,7 +16,7 @@ describe("logging", () => {
 
     sdk.start("checkout_screen");
     sdk.flush();
-    await server.waitForRequests("POST", "/api/analytic/event");
+    await server.waitForRequests("POST", EVENTS_PATH);
 
     expect(logs).toEqual([]);
   });

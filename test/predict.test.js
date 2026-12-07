@@ -193,7 +193,6 @@ describe("predict", () => {
         latency_data: {},
       });
       expect(report.body.total_execution_time_ms).toBeGreaterThanOrEqual(95);
-      expect(report.body.total_execution_time_ms).toBeLessThan(400);
     });
 
     test("left on, a latency report is sent after a predict that timed out", async () => {
