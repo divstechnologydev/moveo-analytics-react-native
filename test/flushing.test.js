@@ -1,4 +1,11 @@
-import { EVENTS_PATH, TOKEN, sleep, startSdk, tap } from "./support/testSdk";
+import {
+  EVENTS_PATH,
+  TOKEN,
+  requestsBesidesRemoteConfig,
+  sleep,
+  startSdk,
+  tap,
+} from "./support/testSdk";
 
 describe("flushing events to the Event Service", () => {
   test("tracking events up to the max buffer size sends them at once, with the Token", async () => {
@@ -9,7 +16,7 @@ describe("flushing events to the Event Service", () => {
       sdk.track("checkout_screen", tap(`button_${i}`));
     }
     await sleep(100);
-    expect(server.requests).toHaveLength(0); // 499 events: still buffered
+    expect(requestsBesidesRemoteConfig(server)).toHaveLength(0); // 499 events: still buffered
 
     sdk.track("checkout_screen", tap("the_500th"));
 
@@ -38,7 +45,7 @@ describe("flushing events to the Event Service", () => {
     sdk.track("checkout_screen", tap("cancel"));
 
     await sleep(4000);
-    expect(server.requests).toHaveLength(0);
+    expect(requestsBesidesRemoteConfig(server)).toHaveLength(0);
 
     const [request] = await server.waitForRequests("POST", EVENTS_PATH, {
       timeoutMs: 3000,

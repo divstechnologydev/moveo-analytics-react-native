@@ -1,4 +1,4 @@
-import { MoveoOne } from "../src/MoveoOne";
+import { loadMoveoOne } from "./support/publicSdk";
 import { EVENTS_PATH, TOKEN, startSdk } from "./support/testSdk";
 
 describe("logging", () => {
@@ -21,10 +21,11 @@ describe("logging", () => {
     expect(logs).toEqual([]);
   });
 
-  test("an Integrator's instance prints with console.log", () => {
+  test("an Integrator's instance prints with console.log", async () => {
+    const { MoveoOne } = await loadMoveoOne();
     const printed = jest.spyOn(console, "log").mockImplementation(() => {});
+    const sdk = new MoveoOne(TOKEN);
     try {
-      const sdk = new MoveoOne(TOKEN);
       sdk.setFlushInterval(1); // rejected: logs, and touches no network
       expect(printed).not.toHaveBeenCalled();
 
@@ -35,6 +36,7 @@ describe("logging", () => {
         ["MoveoOne ->", "Flush interval must be between 5000ms and 60000ms."],
       ]);
     } finally {
+      sdk.setLogging(false);
       printed.mockRestore();
     }
   });

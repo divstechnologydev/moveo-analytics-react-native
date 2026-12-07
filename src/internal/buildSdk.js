@@ -11,11 +11,23 @@ import { MoveoOneCore, PRODUCTION_ENVIRONMENT } from "./MoveoOneCore";
  * @param {string} environment.dolphinUrl - address of Dolphin, no trailing slash
  * @param {(line: any) => void} [environment.log] - receives each line the SDK logs;
  *   without it the SDK prints with console.log
+ * @param {number} [environment.remoteConfigTimeoutMs] - the longest a Remote
+ *   Config request may take; without it, the 10 seconds Integrators get
+ * @param {number} [environment.remoteConfigRetryDelayMs] - how long after a
+ *   failed Remote Config request the one retry is made; without it, the 5
+ *   seconds Integrators get
  */
-export function buildSdk(token, { eventServiceUrl, dolphinUrl, log }) {
+export function buildSdk(
+  token,
+  { eventServiceUrl, dolphinUrl, log, remoteConfigTimeoutMs, remoteConfigRetryDelayMs }
+) {
   return new MoveoOneCore(token, {
     eventServiceUrl,
     dolphinUrl,
     log: log || PRODUCTION_ENVIRONMENT.log,
+    remoteConfigTimeoutMs:
+      remoteConfigTimeoutMs ?? PRODUCTION_ENVIRONMENT.remoteConfigTimeoutMs,
+    remoteConfigRetryDelayMs:
+      remoteConfigRetryDelayMs ?? PRODUCTION_ENVIRONMENT.remoteConfigRetryDelayMs,
   });
 }

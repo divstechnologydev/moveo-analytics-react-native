@@ -7,26 +7,35 @@ import http from "http";
  *
  * A response is one of:
  *   { status = 200, body = {}, delayMs = 0 }  answer, optionally late
+ *   { status, headers }                       answer with extra headers, such
+ *                                             as a redirect's `Location`
+ *   { rawBody: "text" }                       answer with this text as it is
  *   { hold: true }                            accept the request, never answer
  *   { drop: true }                            close the connection, no answer
+ *   (request) => response                     decide per request
  *
- * Requests with no configured response get `200 {}`.
+ * Responses are configured per method and path; the path is matched without
+ * its query string. Requests with no configured response get `200 {}`.
  */
 export async function startTestServer() {
   const requests = [];
   const responses = [];
   const waiters = [];
   const timers = new Set();
+  let unanswered = 0;
 
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on("data", (chunk) => chunks.push(chunk));
     req.on("end", () => {
+      const parsed = new URL(req.url, url);
       const request = {
         address: `${url}${req.url}`,
-        path: req.url,
+        path: parsed.pathname,
+        query: Object.fromEntries(parsed.searchParams),
         method: req.method,
         authorization: req.headers.authorization,
+        headers: req.headers,
         body: parseBody(Buffer.concat(chunks).toString("utf8")),
         time: Date.now(),
       };
@@ -38,7 +47,10 @@ export async function startTestServer() {
 
   function answer(request, req, res) {
     const configured = responses.find(matcher(request.method, request.path));
-    const response = configured ? configured.response : {};
+    let response = configured ? configured.response : {};
+    if (typeof response === "function") {
+      response = response(request);
+    }
     if (response.hold) {
       return;
     }
@@ -46,11 +58,14 @@ export async function startTestServer() {
       req.socket.destroy();
       return;
     }
+    unanswered++;
+    res.on("close", () => unanswered--);
     const send = () => {
       res.writeHead(response.status ?? 200, {
         "Content-Type": "application/json",
+        ...response.headers,
       });
-      res.end(JSON.stringify(response.body ?? {}));
+      res.end(response.rawBody ?? JSON.stringify(response.body ?? {}));
     };
     if (response.delayMs) {
       const timer = setTimeout(() => {
@@ -118,6 +133,18 @@ export async function startTestServer() {
         waiters.push(waiter);
         notifyWaiters();
       });
+    },
+
+    /**
+     * Resolves once the server has been quiet for a moment: every request it
+     * is going to answer has been answered, and no new one has arrived.
+     */
+    async quiet() {
+      let seen;
+      do {
+        seen = requests.length;
+        await new Promise((resolve) => setTimeout(resolve, 40));
+      } while (unanswered > 0 || requests.length !== seen);
     },
 
     /** Stops the server and cuts every connection, held ones included. */

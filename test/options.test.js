@@ -1,4 +1,12 @@
-import { EVENTS_PATH, predictPath, sleep, startSdk, tap } from "./support/testSdk";
+import {
+  EVENTS_PATH,
+  inEffect,
+  predictPath,
+  requestsBesidesRemoteConfig,
+  sleep,
+  startSdk,
+  tap,
+} from "./support/testSdk";
 
 const MODEL = "checkout-model";
 
@@ -124,7 +132,7 @@ describe("the max buffer size Option", () => {
 
     bufferEvents(sdk, 19);
     await sleep(100);
-    expect(server.requests).toHaveLength(0);
+    expect(requestsBesidesRemoteConfig(server)).toHaveLength(0);
 
     sdk.track("checkout_screen", tap("the_20th"));
 
@@ -138,7 +146,7 @@ describe("the max buffer size Option", () => {
 
     sdk.setMaxBufferSize(20);
     await sleep(100);
-    expect(server.requests).toHaveLength(0); // setting it does not flush by itself
+    expect(requestsBesidesRemoteConfig(server)).toHaveLength(0); // setting it does not flush by itself
 
     sdk.track("checkout_screen", tap("the_31st"));
 
@@ -159,7 +167,7 @@ describe("the limits of the max buffer size Option", () => {
 
     bufferEvents(sdk, applied - 1);
     await sleep(100);
-    expect(server.requests).toHaveLength(0);
+    expect(requestsBesidesRemoteConfig(server)).toHaveLength(0);
 
     sdk.track("checkout_screen", tap("the_last"));
 
@@ -218,7 +226,7 @@ describe("a value that is not a whole number", () => {
       expect(() => sdk.setMaxBufferSize(value)).not.toThrow();
       bufferEvents(sdk, 19);
       await sleep(100);
-      expect(server.requests).toHaveLength(0);
+      expect(requestsBesidesRemoteConfig(server)).toHaveLength(0);
       sdk.track("checkout_screen", tap("the_20th"));
 
       const [request] = await server.waitForRequests("POST", EVENTS_PATH);
@@ -234,7 +242,7 @@ describe("a value that is not a whole number", () => {
 
     bufferEvents(sdk, 499);
     await sleep(100);
-    expect(server.requests).toHaveLength(0);
+    expect(requestsBesidesRemoteConfig(server)).toHaveLength(0);
     sdk.track("checkout_screen", tap("the_500th"));
 
     const [request] = await server.waitForRequests("POST", EVENTS_PATH);
@@ -254,9 +262,13 @@ describe("with logging on, setting an Option", () => {
 
     expect(logs).toEqual([
       "Predict timeout 99ms is outside 100 to 5000ms; using 100ms.",
+      inEffect(0, "100ms (Option)", "500 events (default)"),
       "Predict timeout 5001ms is outside 100 to 5000ms; using 5000ms.",
+      inEffect(0, "5000ms (Option)", "500 events (default)"),
       "Max buffer size 9 events is outside 10 to 5000 events; using 10 events.",
+      inEffect(0, "5000ms (Option)", "10 events (Option)"),
       "Max buffer size 5001 events is outside 10 to 5000 events; using 5000 events.",
+      inEffect(0, "5000ms (Option)", "5000 events (Option)"),
     ]);
   });
 
@@ -275,16 +287,18 @@ describe("with logging on, setting an Option", () => {
 
     expect(logs).toEqual([
       'Predict timeout "250" is not a whole number; keeping 500ms.',
+      inEffect(0, "200ms (Option)", "500 events (default)"),
       "Predict timeout 250.5 is not a whole number; keeping 200ms.",
       "Max buffer size undefined is not a whole number; keeping 500 events.",
+      inEffect(0, "200ms (Option)", "20 events (Option)"),
       "Max buffer size NaN is not a whole number; keeping 20 events.",
       "Max buffer size of type object is not a whole number; keeping 20 events.",
       "Max buffer size of type object is not a whole number; keeping 20 events.",
     ]);
   });
 
-  test("logs nothing when the value is used as given", async () => {
-    const { sdk, logs } = await startSdk();
+  test("logs only the values now in effect when the value is used as given", async () => {
+    const { sdk, logs } = await startSdk({ remoteConfig: { hold: true } });
     sdk.setLogging(true);
 
     sdk.setPredictTimeout(100);
@@ -292,7 +306,12 @@ describe("with logging on, setting an Option", () => {
     sdk.setMaxBufferSize(10);
     sdk.setMaxBufferSize(5000);
 
-    expect(logs).toEqual([]);
+    expect(logs).toEqual([
+      inEffect(0, "100ms (Option)", "500 events (default)"),
+      inEffect(0, "5000ms (Option)", "500 events (default)"),
+      inEffect(0, "5000ms (Option)", "10 events (Option)"),
+      inEffect(0, "5000ms (Option)", "5000 events (Option)"),
+    ]);
   });
 });
 

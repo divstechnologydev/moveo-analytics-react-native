@@ -2,6 +2,7 @@ import {
   LATENCY_PATH,
   TOKEN,
   predictPath,
+  requestsBesidesRemoteConfig,
   sleep,
   startSdk,
 } from "./support/testSdk";
@@ -142,7 +143,7 @@ describe("predict", () => {
           message: "Model ID is required and must be a non-empty string",
         });
       }
-      expect(server.requests).toHaveLength(0);
+      expect(requestsBesidesRemoteConfig(server)).toHaveLength(0);
     });
 
     test("returns not_initialized for an empty token", async () => {
@@ -155,7 +156,7 @@ describe("predict", () => {
         message:
           "MoveoOne must be initialized with a valid token before using predict method",
       });
-      expect(server.requests).toHaveLength(0);
+      expect(requestsBesidesRemoteConfig(server)).toHaveLength(0);
     });
 
     test("returns no_session before start", async () => {
@@ -167,7 +168,7 @@ describe("predict", () => {
         message:
           "Session must be started before making predictions. Call start() method first.",
       });
-      expect(server.requests).toHaveLength(0);
+      expect(requestsBesidesRemoteConfig(server)).toHaveLength(0);
     });
   });
 

@@ -1,16 +1,20 @@
 import axios from "axios";
 
 import { version as LIB_VERSION } from "../../package.json";
+import { fetchRemoteConfig } from "./remoteConfig";
 import { Settings } from "./settings";
 
 /**
- * Where an SDK instance sends its requests and its log lines. Integrators
- * always get this one, through `MoveoOne`; only the tests build another.
+ * Where an SDK instance sends its requests and its log lines, and how long it
+ * waits when fetching its Remote Config. Integrators always get this one,
+ * through `MoveoOne`; only the tests build another.
  */
 export const PRODUCTION_ENVIRONMENT = Object.freeze({
   eventServiceUrl: "https://api.moveo.one",
   dolphinUrl: "https://dolphin-prod-229920351162.europe-west1.run.app",
   log: (msg) => console.log("MoveoOne ->", msg),
+  remoteConfigTimeoutMs: 10 * 1000,
+  remoteConfigRetryDelayMs: 5 * 1000,
 });
 
 /**
@@ -23,25 +27,67 @@ export class MoveoOneCore {
       throw new Error("Invalid token provided");
     }
     this.environment = environment;
-    this.token = token;
     this.buffer = [];
     this.logging = false;
     this.flushInterval = 10 * 1000; // 10 seconds
-    this.settings = new Settings((line) => this.log(line));
+    this.settings = new Settings(token, (line) => this.log(line));
     this.flushTimeout = null;
     this.started = false;
     this.context = "";
     this.sessionId = "";
     this.customPush = false;
     this.calculateLatencyFlag = true; // Default to true
+    this.fetchRemoteConfigIfNeeded();
   }
 
   initialize(token) {
-    this.token = token;
+    this.settings.setToken(token);
+    this.fetchRemoteConfigIfNeeded();
   }
 
   getToken() {
-    return this.token;
+    return this.settings.token;
+  }
+
+  /**
+   * Starts a Remote Config request in the background unless the Token is
+   * blank or a Remote Config is already held for it. Whether to fetch is
+   * decided from what `settings` holds alone; no record of requests under way
+   * is kept, so two calls in quick succession can each start a request, and
+   * both responses carry the same values.
+   *
+   * Returns at once, and nothing it starts can throw or reject into the
+   * caller.
+   */
+  fetchRemoteConfigIfNeeded({ isRetry = false } = {}) {
+    const token = this.settings.token;
+    if (typeof token !== "string" || token.trim() === "" || this.settings.hasRemoteConfig) {
+      return;
+    }
+    fetchRemoteConfig({
+      eventServiceUrl: this.environment.eventServiceUrl,
+      token,
+      timeoutMs: this.environment.remoteConfigTimeoutMs,
+    })
+      .then((result) => {
+        if (this.settings.token !== token) {
+          this.log("Remote Config response discarded: the Token has changed.");
+          return;
+        }
+        if (result.remoteConfig) {
+          this.settings.setRemoteConfig(result.remoteConfig);
+          return;
+        }
+        this.log(`Remote Config fetch failed: ${result.failure}.`);
+        if (result.mayPass && !isRetry) {
+          setTimeout(() => {
+            if (this.settings.token === token) {
+              this.fetchRemoteConfigIfNeeded({ isRetry: true });
+            }
+          }, this.environment.remoteConfigRetryDelayMs);
+        }
+      })
+      .catch(() => {});
   }
 
   setLogging(enabled) {
@@ -216,7 +262,7 @@ export class MoveoOneCore {
         `${this.environment.eventServiceUrl}/api/analytic/event`,
         { events: dataToSend },
         {
-          headers: { Authorization: this.token },
+          headers: { Authorization: this.settings.token },
         }
       )
       .then((response) => this.log(response.data))
@@ -238,7 +284,7 @@ export class MoveoOneCore {
         latencyRequest,
         {
           headers: {
-            Authorization: this.token,
+            Authorization: this.settings.token,
             "Content-Type": "application/json"
           },
           timeout: 5000 // 5 second timeout for latency tracking
@@ -326,7 +372,8 @@ export class MoveoOneCore {
     }
 
     // Check if token is available
-    if (!this.token || this.token.trim() === "") {
+    const token = this.settings.token;
+    if (!token || token.trim() === "") {
       return {
         success: false,
         status: "not_initialized",
@@ -358,7 +405,7 @@ export class MoveoOneCore {
           session_id: this.sessionId
         },
         headers: {
-          Authorization: this.token,
+          Authorization: this.settings.token,
           "Content-Type": "application/json"
         },
         timeout: timeoutMs
