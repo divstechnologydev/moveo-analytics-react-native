@@ -106,7 +106,7 @@ describe("MoveoOne, as Integrators construct it", () => {
       sdk.setMaxBufferSize("many");
 
       expect(printed.mock.calls).toEqual([
-        ["MoveoOne ->", "Predict timeout 50ms is outside 100ms to 5000ms; using 100ms."],
+        ["MoveoOne ->", "Predict timeout 50ms is outside 100 to 5000ms; using 100ms."],
         ["MoveoOne ->", 'Max buffer size "many" is not a whole number; keeping 100 events.'],
       ]);
     } finally {

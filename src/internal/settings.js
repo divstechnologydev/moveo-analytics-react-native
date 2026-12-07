@@ -60,14 +60,14 @@ export class Settings {
     const { name, unit } = range;
     if (!Number.isInteger(requested)) {
       this.log(
-        `${name} ${describe(requested)} is not a whole number; keeping ${this[key]}${unit}.`
+        `${name} ${asLogged(requested)} is not a whole number; keeping ${this[key]}${unit}.`
       );
       return;
     }
     const applied = clamp(requested, range);
     if (applied !== requested) {
       this.log(
-        `${name} ${requested}${unit} is outside ${range.min}${unit} to ${range.max}${unit}; ` +
+        `${name} ${requested}${unit} is outside ${range.min} to ${range.max}${unit}; ` +
           `using ${applied}${unit}.`
       );
     }
@@ -80,14 +80,17 @@ function clamp(value, range) {
   return Math.min(Math.max(value, range.min), range.max);
 }
 
-/** A rejected value as it appears in a log line. Never throws. */
-function describe(value) {
+/**
+ * A rejected value as it appears in a log line: text in quotes, other simple
+ * values as written, and anything else by its type only, so that `[250]` is
+ * not printed as the number it is not.
+ */
+function asLogged(value) {
   if (typeof value === "string") {
     return JSON.stringify(value);
   }
-  try {
+  if (value == null || typeof value === "number" || typeof value === "boolean") {
     return String(value);
-  } catch (error) {
-    return `of type ${typeof value}`;
   }
+  return `of type ${typeof value}`;
 }

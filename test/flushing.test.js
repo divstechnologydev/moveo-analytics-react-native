@@ -1,12 +1,4 @@
-import { EVENTS_PATH, TOKEN, sleep, startSdk } from "./support/testSdk";
-
-const tap = (id) => ({
-  semanticGroup: "checkout",
-  id,
-  type: "button",
-  action: "tap",
-  value: "Pay",
-});
+import { EVENTS_PATH, TOKEN, sleep, startSdk, tap } from "./support/testSdk";
 
 describe("flushing events to the Event Service", () => {
   test("tracking events up to the max buffer size sends them at once, with the Token", async () => {

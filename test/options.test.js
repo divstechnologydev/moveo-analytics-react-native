@@ -1,14 +1,6 @@
-import { EVENTS_PATH, predictPath, sleep, startSdk } from "./support/testSdk";
+import { EVENTS_PATH, predictPath, sleep, startSdk, tap } from "./support/testSdk";
 
 const MODEL = "checkout-model";
-
-const tap = (id) => ({
-  semanticGroup: "checkout",
-  id,
-  type: "button",
-  action: "tap",
-  value: "Pay",
-});
 
 /** An SDK with a session whose prediction requests are never answered. */
 async function startSdkWithUnansweredPredictions() {
@@ -97,7 +89,8 @@ describe("the predict timeout Option", () => {
     [100, "Request timed out after 100ms"], // the lower limit, unchanged
     [99, "Request timed out after 100ms"], // one below it, clamped
     [-1, "Request timed out after 100ms"],
-  ])("set to %i, predict gives up with %p", async (requested, message) => {
+    [-0, "Request timed out after 100ms"],
+  ])("set to %p, predict gives up with %p", async (requested, message) => {
     const { sdk } = await startSdkWithUnansweredPredictions();
 
     sdk.setPredictTimeout(requested);
@@ -111,7 +104,8 @@ describe("the predict timeout Option", () => {
   test.each([
     [5000, "Request timed out after 5000ms"], // the upper limit, unchanged
     [5001, "Request timed out after 5000ms"], // one above it, clamped
-  ])("set to %i, predict gives up with %p", async (requested, message) => {
+    [1e21, "Request timed out after 5000ms"],
+  ])("set to %p, predict gives up with %p", async (requested, message) => {
     const { sdk } = await startSdkWithUnansweredPredictions();
 
     sdk.setPredictTimeout(requested);
@@ -259,10 +253,10 @@ describe("with logging on, setting an Option", () => {
     sdk.setMaxBufferSize(5001);
 
     expect(logs).toEqual([
-      "Predict timeout 99ms is outside 100ms to 5000ms; using 100ms.",
-      "Predict timeout 5001ms is outside 100ms to 5000ms; using 5000ms.",
-      "Max buffer size 9 events is outside 10 events to 5000 events; using 10 events.",
-      "Max buffer size 5001 events is outside 10 events to 5000 events; using 5000 events.",
+      "Predict timeout 99ms is outside 100 to 5000ms; using 100ms.",
+      "Predict timeout 5001ms is outside 100 to 5000ms; using 5000ms.",
+      "Max buffer size 9 events is outside 10 to 5000 events; using 10 events.",
+      "Max buffer size 5001 events is outside 10 to 5000 events; using 5000 events.",
     ]);
   });
 
@@ -277,12 +271,14 @@ describe("with logging on, setting an Option", () => {
     sdk.setMaxBufferSize(20);
     sdk.setMaxBufferSize(NaN);
     sdk.setMaxBufferSize(Object.create(null));
+    sdk.setMaxBufferSize([250]);
 
     expect(logs).toEqual([
       'Predict timeout "250" is not a whole number; keeping 500ms.',
       "Predict timeout 250.5 is not a whole number; keeping 200ms.",
       "Max buffer size undefined is not a whole number; keeping 500 events.",
       "Max buffer size NaN is not a whole number; keeping 20 events.",
+      "Max buffer size of type object is not a whole number; keeping 20 events.",
       "Max buffer size of type object is not a whole number; keeping 20 events.",
     ]);
   });

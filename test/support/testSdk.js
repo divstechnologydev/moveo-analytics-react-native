@@ -7,6 +7,15 @@ export const EVENTS_PATH = "/api/analytic/event";
 export const LATENCY_PATH = "/api/prediction-latency";
 export const predictPath = (modelId) => `/api/models/${modelId}/predict`;
 
+/** What an Integrator passes to `track` for a tap on the button `id`. */
+export const tap = (id) => ({
+  semanticGroup: "checkout",
+  id,
+  type: "button",
+  action: "tap",
+  value: "Pay",
+});
+
 const toTearDown = [];
 
 /**
