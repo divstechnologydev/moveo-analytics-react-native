@@ -238,6 +238,8 @@ lib/android/keystores/debug.keystore
 **/*.test.ts
 **/*.test.d.ts
 **/*.test.tsx
+test/
+jest.config.js
 
 # TS configs
 tsconfig.build.json

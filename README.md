@@ -21,7 +21,8 @@ A powerful analytics library for React Native applications that provides compreh
 5. [Prediction API](#prediction-api)
 6. [Obtain API Key](#obtain-api-key)
 7. [Dashboard Access](#dashboard-access)
-8. [Support](#support)
+8. [Running the Tests](#running-the-tests)
+9. [Support](#support)
 
 ## Introduction
 
@@ -678,6 +679,17 @@ You can find your organization's API token in the [Moveo One App](https://app.mo
 ## Dashboard Access
 
 Once your data is being tracked, you can access your analytics through [Moveo One Dashboard](https://app.moveo.one/). The dashboard provides comprehensive insights into user behavior, interaction patterns, and application performance.
+
+## Running the Tests
+
+For contributors to this library. The tests run under Jest on a development machine; no device or simulator is needed.
+
+```bash
+npm install
+npm test
+```
+
+To run one file, pass its path: `npm test -- test/predict.test.js`.
 
 ## Support
 
