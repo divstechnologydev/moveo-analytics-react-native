@@ -302,7 +302,7 @@ moveoInstance.initialize("YOUR_API_KEY", { remoteConfigEnabled: false });
 
 ## Upgrading to 1.1.0
 
-Version 1.1.0 needs no code changes: every existing method keeps its name, arguments and behaviour. An app that changes nothing can observe three things after upgrading:
+Version 1.1.0 needs no code changes: every existing method keeps its name and arguments. An app that changes nothing can observe three things after upgrading:
 
 - **The default predict timeout is 500 ms.** It was fixed at 400 ms in earlier versions, so a `predict` call that sets nothing waits up to 100 ms longer before it reports a timeout. Call `setPredictTimeout(400)` to keep the earlier value. See [Predict Timeout](#predict-timeout).
 - **The library reports version 1.1.0.** This is the `libVersion` sent with the session start event. The version number matches the Moveo One iOS, Android and Flutter libraries that support Remote Config.

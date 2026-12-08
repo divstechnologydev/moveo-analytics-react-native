@@ -4,8 +4,8 @@ import { EVENTS_PATH, REMOTE_CONFIG_PATH, startSdk, tap } from "./support/testSd
 /** The version being released, as confirmed by the owner. */
 const RELEASED_VERSION = "1.1.0";
 
-describe("the library version the SDK reports", () => {
-  test("is the released version, and package.json states it", () => {
+describe("the library version", () => {
+  test("is the released version in package.json, where the SDK reads it from", () => {
     expect(PACKAGE_VERSION).toBe(RELEASED_VERSION);
   });
 
@@ -25,8 +25,9 @@ describe("the library version the SDK reports", () => {
     sdk.flush();
 
     const [request] = await server.waitForRequests("POST", EVENTS_PATH);
-    const [sessionStart] = request.body.events;
-    expect(sessionStart.type).toBe("start_session");
-    expect(sessionStart.meta.libVersion).toBe(RELEASED_VERSION);
+    expect(request.body.events[0]).toMatchObject({
+      type: "start_session",
+      meta: { libVersion: RELEASED_VERSION },
+    });
   });
 });
