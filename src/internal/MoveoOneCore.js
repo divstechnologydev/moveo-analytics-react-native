@@ -381,8 +381,10 @@ export class MoveoOneCore {
       };
     }
 
-    // Check if token is available
-    const token = this.settings.token;
+    // The Token, the timeout and the Remote Config version in effect when
+    // this call starts apply to all of it, whatever arrives while it waits
+    const { token, predictTimeoutMs: timeoutMs, remoteConfigVersion } =
+      this.settings.forPredict();
     if (!token || token.trim() === "") {
       return {
         success: false,
@@ -403,8 +405,12 @@ export class MoveoOneCore {
     // Record start time for latency calculation
     const startTime = performance.now();
     
-    // The timeout in effect when this call starts applies to all of it
-    const timeoutMs = this.settings.predictTimeoutMs;
+    // What this call used, as its latency report records it: text holding a
+    // whole number, as the other SDKs send it
+    const latencyData = {
+      predict_timeout_ms: String(timeoutMs),
+      remote_config_version: String(remoteConfigVersion),
+    };
 
     try {
       const response = await axios({
@@ -415,7 +421,7 @@ export class MoveoOneCore {
           session_id: this.sessionId
         },
         headers: {
-          Authorization: this.settings.token,
+          Authorization: token,
           "Content-Type": "application/json"
         },
         timeout: timeoutMs
@@ -437,7 +443,7 @@ export class MoveoOneCore {
         
         // Send latency data asynchronously if enabled
         if (this.settings.latencyTrackingEnabled) {
-          this.sendLatencyData(modelId, totalExecutionTimeMs, {}).catch(() => {});
+          this.sendLatencyData(modelId, totalExecutionTimeMs, latencyData).catch(() => {});
         }
         
         return result;
@@ -454,7 +460,7 @@ export class MoveoOneCore {
         
         // Send latency data asynchronously if enabled
         if (this.settings.latencyTrackingEnabled) {
-          this.sendLatencyData(modelId, totalExecutionTimeMs, {}).catch(() => {});
+          this.sendLatencyData(modelId, totalExecutionTimeMs, latencyData).catch(() => {});
         }
         
         return result;
@@ -469,7 +475,7 @@ export class MoveoOneCore {
       
       // Send latency data asynchronously if enabled
       if (this.settings.latencyTrackingEnabled) {
-        this.sendLatencyData(modelId, totalExecutionTimeMs, {}).catch(() => {});
+        this.sendLatencyData(modelId, totalExecutionTimeMs, latencyData).catch(() => {});
       }
       
       return result;
@@ -491,7 +497,7 @@ export class MoveoOneCore {
         
         // Send latency data asynchronously if enabled (including timeout)
         if (this.settings.latencyTrackingEnabled) {
-          this.sendLatencyData(modelId, totalExecutionTimeMs, {}).catch(() => {});
+          this.sendLatencyData(modelId, totalExecutionTimeMs, latencyData).catch(() => {});
         }
         
         return result;
@@ -563,7 +569,7 @@ export class MoveoOneCore {
         
         // Send latency data asynchronously if enabled
         if (this.settings.latencyTrackingEnabled) {
-          this.sendLatencyData(modelId, totalExecutionTimeMs, {}).catch(() => {});
+          this.sendLatencyData(modelId, totalExecutionTimeMs, latencyData).catch(() => {});
         }
         
         return result;
@@ -578,7 +584,7 @@ export class MoveoOneCore {
         
         // Send latency data asynchronously if enabled
         if (this.settings.latencyTrackingEnabled) {
-          this.sendLatencyData(modelId, totalExecutionTimeMs, {}).catch(() => {});
+          this.sendLatencyData(modelId, totalExecutionTimeMs, latencyData).catch(() => {});
         }
         
         return result;
@@ -592,7 +598,7 @@ export class MoveoOneCore {
       
       // Send latency data asynchronously if enabled
       if (this.settings.latencyTrackingEnabled) {
-        this.sendLatencyData(modelId, totalExecutionTimeMs, {}).catch(() => {});
+        this.sendLatencyData(modelId, totalExecutionTimeMs, latencyData).catch(() => {});
       }
       
       return result;

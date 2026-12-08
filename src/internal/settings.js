@@ -200,6 +200,20 @@ export class Settings {
     return this.inEffect(LATENCY_TRACKING_ENABLED).value;
   }
 
+  /**
+   * What one `predict` call uses, read together so that a Remote Config
+   * arriving during the call cannot leave the timeout of one version beside
+   * the number of another: the Token, the timeout in effect, and the version
+   * of the Remote Config that timeout was decided under.
+   */
+  forPredict() {
+    return {
+      token: this.token,
+      predictTimeoutMs: this.predictTimeoutMs,
+      remoteConfigVersion: this.remoteConfigVersion,
+    };
+  }
+
   /** The value in effect for one setting, and where it comes from. */
   inEffect(setting) {
     const { key } = setting;

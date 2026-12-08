@@ -191,7 +191,7 @@ describe("predict", () => {
         session_id: prediction.body.session_id,
         client: "react-native",
         total_execution_time_ms: expect.any(Number),
-        latency_data: {},
+        latency_data: { predict_timeout_ms: "500", remote_config_version: "0" },
       });
       expect(report.body.total_execution_time_ms).toBeGreaterThanOrEqual(95);
     });
