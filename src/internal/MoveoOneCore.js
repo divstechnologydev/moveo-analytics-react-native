@@ -274,7 +274,11 @@ export class MoveoOneCore {
       .catch((error) => this.log(`Failed to send events: ${failureText(error)}.`));
   }
 
-  async sendLatencyData(modelId, totalExecutionTimeMs, latencyData = {}) {
+  /**
+   * Sends the latency report of one `predict` call, under the Token that
+   * call was sent with, which may no longer be the current one.
+   */
+  async sendLatencyData(token, modelId, totalExecutionTimeMs, latencyData) {
     try {
       const latencyRequest = {
         model_id: modelId,
@@ -289,7 +293,7 @@ export class MoveoOneCore {
         latencyRequest,
         {
           headers: {
-            Authorization: this.settings.token,
+            Authorization: token,
             "Content-Type": "application/json"
           },
           timeout: 5000 // 5 second timeout for latency tracking
@@ -381,9 +385,10 @@ export class MoveoOneCore {
       };
     }
 
-    // The Token and the timeout this call's request is sent with, and the
-    // Remote Config version they were in effect under: taken once, here, and
-    // kept, whatever arrives while the call waits
+    // The Token this call's request and latency report are sent with, the
+    // timeout of the request, and the Remote Config version they were in
+    // effect under: taken once, here, and kept, whatever arrives while the
+    // call waits
     const { token, predictTimeoutMs: timeoutMs, remoteConfigVersion } =
       this.settings.forPredict();
     if (!token || token.trim() === "") {
@@ -444,7 +449,7 @@ export class MoveoOneCore {
         
         // Send latency data asynchronously if enabled
         if (this.settings.latencyTrackingEnabled) {
-          this.sendLatencyData(modelId, totalExecutionTimeMs, latencyData).catch(() => {});
+          this.sendLatencyData(token, modelId, totalExecutionTimeMs, latencyData).catch(() => {});
         }
         
         return result;
@@ -461,7 +466,7 @@ export class MoveoOneCore {
         
         // Send latency data asynchronously if enabled
         if (this.settings.latencyTrackingEnabled) {
-          this.sendLatencyData(modelId, totalExecutionTimeMs, latencyData).catch(() => {});
+          this.sendLatencyData(token, modelId, totalExecutionTimeMs, latencyData).catch(() => {});
         }
         
         return result;
@@ -476,7 +481,7 @@ export class MoveoOneCore {
       
       // Send latency data asynchronously if enabled
       if (this.settings.latencyTrackingEnabled) {
-        this.sendLatencyData(modelId, totalExecutionTimeMs, latencyData).catch(() => {});
+        this.sendLatencyData(token, modelId, totalExecutionTimeMs, latencyData).catch(() => {});
       }
       
       return result;
@@ -498,7 +503,7 @@ export class MoveoOneCore {
         
         // Send latency data asynchronously if enabled (including timeout)
         if (this.settings.latencyTrackingEnabled) {
-          this.sendLatencyData(modelId, totalExecutionTimeMs, latencyData).catch(() => {});
+          this.sendLatencyData(token, modelId, totalExecutionTimeMs, latencyData).catch(() => {});
         }
         
         return result;
@@ -570,7 +575,7 @@ export class MoveoOneCore {
         
         // Send latency data asynchronously if enabled
         if (this.settings.latencyTrackingEnabled) {
-          this.sendLatencyData(modelId, totalExecutionTimeMs, latencyData).catch(() => {});
+          this.sendLatencyData(token, modelId, totalExecutionTimeMs, latencyData).catch(() => {});
         }
         
         return result;
@@ -585,7 +590,7 @@ export class MoveoOneCore {
         
         // Send latency data asynchronously if enabled
         if (this.settings.latencyTrackingEnabled) {
-          this.sendLatencyData(modelId, totalExecutionTimeMs, latencyData).catch(() => {});
+          this.sendLatencyData(token, modelId, totalExecutionTimeMs, latencyData).catch(() => {});
         }
         
         return result;
@@ -599,7 +604,7 @@ export class MoveoOneCore {
       
       // Send latency data asynchronously if enabled
       if (this.settings.latencyTrackingEnabled) {
-        this.sendLatencyData(modelId, totalExecutionTimeMs, latencyData).catch(() => {});
+        this.sendLatencyData(token, modelId, totalExecutionTimeMs, latencyData).catch(() => {});
       }
       
       return result;

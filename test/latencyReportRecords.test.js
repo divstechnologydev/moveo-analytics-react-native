@@ -187,7 +187,7 @@ describe("a Remote Config that arrives during a predict call", () => {
 });
 
 describe("a Token changed during a predict call", () => {
-  test("leaves that call's report with the Remote Config version the call started under", async () => {
+  test("leaves that call's report with the Token and the Remote Config version the call started under", async () => {
     const { sdk, server } = await startWithRemoteConfig({
       body: { version: 3, predict_timeout_ms: 1200 },
     });
@@ -204,6 +204,7 @@ describe("a Token changed during a predict call", () => {
       predict_timeout_ms: "1200",
       remote_config_version: "3",
     });
+    expect(report.authorization).toBe(TOKEN);
   });
 });
 
