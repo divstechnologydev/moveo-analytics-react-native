@@ -4,11 +4,11 @@ import { loadMoveoOne } from "./support/publicSdk";
 import {
   EVENTS_PATH,
   LATENCY_PATH,
-  REMOTE_CONFIG_PATH,
   TOKEN,
   inEffect,
   predictPath,
   received,
+  remoteConfigAnswered,
   sleep,
   startLoggingSdk,
   startSdk,
@@ -85,8 +85,7 @@ describe("logging turned off in the Remote Config", () => {
 
     sdk.start("checkout_screen"); // before the response: the Option is in effect
     expect(logs).toEqual(["start", "flush", "setting flush timeout"]);
-    await server.waitForRequests("GET", REMOTE_CONFIG_PATH);
-    await server.quiet();
+    await remoteConfigAnswered(server);
     logs.length = 0;
 
     sdk.setLogging(true);
@@ -112,14 +111,21 @@ describe("a logging value missing from the Remote Config", () => {
     );
   });
 
-  test("leaves logging off by default, and the session prints nothing", async () => {
-    const started = await startSdk({
-      remoteConfig: { body: { version: 3, flush_interval_ms: 2000 } },
-    });
+});
+
+describe("with logging off and nothing set remotely, a session with failed requests prints nothing", () => {
+  test.each([
+    ["a Remote Config with nothing set", { body: { version: 3 } }],
+    ["a Remote Config that sets something else", { body: { version: 3, flush_interval_ms: 2000 } }],
+    ["a Remote Config request that fails", { status: 500 }],
+    ["a Remote Config request that gets no response", { drop: true }],
+  ])("after %s", async (_, remoteConfig) => {
+    const started = await startSdk({ remoteConfig });
     started.server.respondTo("POST", EVENTS_PATH, { status: 500 });
     started.server.respondTo("POST", LATENCY_PATH, { status: 500 });
 
     await runSession(started);
+    await sleep(400); // past the Remote Config retry
 
     expect(started.logs).toEqual([]);
   });
@@ -151,8 +157,7 @@ describe("a logging value that is not true or false", () => {
       const { sdk, server, logs } = await startSdk({
         remoteConfig: { rawBody: `{"version": 4, "logging_enabled": ${written}}` },
       });
-      await server.waitForRequests("GET", REMOTE_CONFIG_PATH);
-      await server.quiet();
+      await remoteConfigAnswered(server);
 
       sdk.start("checkout_screen");
 
@@ -281,7 +286,7 @@ describe("with logging on, a session with successful and failed requests of ever
   ])("and %s, logs messages only and never the Token", async (_, remoteConfig) => {
     const logs = await everythingLogged(remoteConfig);
 
-    expect(logs.length).toBeGreaterThan(15);
+    expect(logs.some((line) => String(line).startsWith("predict - error"))).toBe(true);
     for (const line of logs) {
       expect(typeof line).toBe("string");
       expect(inspect(line, { depth: null })).not.toContain(TOKEN);

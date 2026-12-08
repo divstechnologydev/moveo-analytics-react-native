@@ -1,9 +1,9 @@
 import {
   LATENCY_PATH,
-  REMOTE_CONFIG_PATH,
   inEffect,
   predictPath,
   received,
+  remoteConfigAnswered,
   sleep,
   startLoggingSdk,
   startSdk,
@@ -17,8 +17,7 @@ const reports = (server) => server.requestsTo("POST", LATENCY_PATH);
 /** Starts an SDK with a session, once its Remote Config has been dealt with. */
 async function startWithRemoteConfig(remoteConfig) {
   const started = await startSdk({ remoteConfig });
-  await started.server.waitForRequests("GET", REMOTE_CONFIG_PATH);
-  await started.server.quiet();
+  await remoteConfigAnswered(started.server);
   started.sdk.start("checkout_screen");
   return started;
 }
@@ -169,30 +168,4 @@ describe("a latency tracking value that arrives mid-session", () => {
 
     expect(reports(server)).toHaveLength(1);
   });
-});
-
-test("the three settings set together in one Remote Config are each obeyed and logged with their source", async () => {
-  const { sdk, logs } = await startSdk({
-    remoteConfig: {
-      body: {
-        version: 9,
-        flush_interval_ms: 2000,
-        logging_enabled: true,
-        latency_tracking_enabled: false,
-      },
-    },
-  });
-  sdk.setFlushInterval(7000);
-  sdk.calculateLatency(true);
-
-  await waitForLog(logs, received(9));
-
-  expect(logs).toEqual([
-    received(9),
-    inEffect(9, "500ms (default)", "500 events (default)", {
-      flushInterval: "2000ms (Remote Config)",
-      logging: "on (Remote Config)",
-      latencyTracking: "off (Remote Config)",
-    }),
-  ]);
 });

@@ -144,11 +144,11 @@ export class Settings {
   }
 
   setPredictTimeout(timeoutMs) {
-    this.setOption(PREDICT_TIMEOUT_MS, timeoutMs);
+    this.setClampedOption(PREDICT_TIMEOUT_MS, timeoutMs);
   }
 
   setMaxBufferSize(size) {
-    this.setOption(MAX_BUFFER_SIZE, size);
+    this.setClampedOption(MAX_BUFFER_SIZE, size);
   }
 
   /**
@@ -165,14 +165,14 @@ export class Settings {
     }
   }
 
-  /** Sets the logging Option as `setLogging` always has, without a log line. */
+  /** Sets the logging Option as `setLogging` always has. */
   setLogging(enabled) {
-    this.options[LOGGING_ENABLED.key] = Boolean(enabled);
+    this.setOnOffOption(LOGGING_ENABLED, enabled);
   }
 
-  /** Sets the latency tracking Option as `calculateLatency` always has, without a log line. */
+  /** Sets the latency tracking Option as `calculateLatency` always has. */
   setLatencyTracking(enabled) {
-    this.options[LATENCY_TRACKING_ENABLED.key] = Boolean(enabled);
+    this.setOnOffOption(LATENCY_TRACKING_ENABLED, enabled);
   }
 
   /** The longest `predict` waits for the prediction request, in milliseconds. */
@@ -206,17 +206,28 @@ export class Settings {
     if (this.remoteConfig && this.remoteConfig[key] !== undefined) {
       return { value: this.remoteConfig[key], source: "Remote Config" };
     }
-    if (this.options[key] !== undefined) {
+    // `in`, not a comparison with undefined: setFlushInterval has always
+    // stored whatever passes its check, and that includes undefined.
+    if (key in this.options) {
       return { value: this.options[key], source: "Option" };
     }
     return { value: setting.default, source: "default" };
   }
 
   /**
-   * Sets one numeric Option: a whole number is clamped to the range, anything
-   * else is ignored and the Option keeps what it had.
+   * Sets one on/off Option to whether `enabled` is truthy, which is how the
+   * setters that predate Remote Config have always read their argument.
+   * Nothing is logged, as nothing was.
    */
-  setOption(setting, requested) {
+  setOnOffOption(setting, enabled) {
+    this.options[setting.key] = Boolean(enabled);
+  }
+
+  /**
+   * Sets a numeric Option that is clamped: a whole number is clamped to the
+   * range, anything else is ignored and the Option keeps what it had.
+   */
+  setClampedOption(setting, requested) {
     const { key, name, unit } = setting;
     if (!Number.isInteger(requested)) {
       const kept = this.options[key] ?? setting.default;
@@ -239,7 +250,7 @@ export class Settings {
   logValuesInEffect() {
     const values = SETTINGS.map((setting) => {
       const { value, source } = this.inEffect(setting);
-      return `${setting.name}: ${asInEffect(value, setting)} (${source}).`;
+      return `${setting.name}: ${withUnit(value, setting)} (${source}).`;
     });
     this.log(
       [`Remote Config version ${this.remoteConfigVersion}.`, ...values].join(" ")
@@ -253,8 +264,8 @@ function clamp(value, range) {
 }
 
 /** A value in effect as it appears in a log line: `500ms`, `on`. */
-function asInEffect(value, setting) {
-  if (BOOLEAN_SETTINGS.includes(setting)) {
+function withUnit(value, setting) {
+  if (typeof value === "boolean") {
     return value ? "on" : "off";
   }
   return `${value}${setting.unit}`;

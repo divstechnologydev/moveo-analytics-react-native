@@ -274,6 +274,32 @@ describe("a received value of the wrong type", () => {
   });
 });
 
+test("a flush interval, logging and latency tracking set together in one Remote Config are each in effect in preference to the Option", async () => {
+  const { sdk, logs } = await startSdk({
+    remoteConfig: {
+      body: {
+        version: 9,
+        flush_interval_ms: 2000,
+        logging_enabled: true,
+        latency_tracking_enabled: false,
+      },
+    },
+  });
+  sdk.setFlushInterval(7000);
+  sdk.calculateLatency(true);
+
+  await waitForLog(logs, received(9));
+
+  expect(logs).toEqual([
+    received(9),
+    inEffect(9, "500ms (default)", "500 events (default)", {
+      flushInterval: "2000ms (Remote Config)",
+      logging: "on (Remote Config)",
+      latencyTracking: "off (Remote Config)",
+    }),
+  ]);
+});
+
 test("unknown fields in the Remote Config are ignored", async () => {
   const { logs } = await startLoggingSdk({
     remoteConfig: {

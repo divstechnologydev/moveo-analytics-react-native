@@ -81,6 +81,19 @@ describe("flushing events to the Event Service", () => {
     10000
   );
 
+  test("setFlushInterval given no interval lets it through, as in 1.0.13, and the timer fires at once", async () => {
+    const { sdk, server } = await startSdk();
+    sdk.setFlushInterval(5000);
+
+    sdk.setFlushInterval(undefined);
+    const startedAt = Date.now();
+    sdk.start("checkout_screen");
+    sdk.track("checkout_screen", tap("pay"));
+
+    const [request] = await server.waitForRequests("POST", EVENTS_PATH);
+    expect(request.time - startedAt).toBeLessThan(1000);
+  });
+
   test("setFlushInterval accepts its upper limit of 60000 without a word", async () => {
     const { sdk, logs } = await startSdk();
     sdk.setLogging(true);

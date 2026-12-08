@@ -95,6 +95,16 @@ export function waitForLog(logs, line) {
   return waitUntil(() => logs.includes(line));
 }
 
+/**
+ * Resolves once the server has answered the SDK's Remote Config request and
+ * the SDK has had time to act on the answer. For when the SDK is not logging,
+ * so that there is no line to wait for.
+ */
+export async function remoteConfigAnswered(server) {
+  await server.waitForRequests("GET", REMOTE_CONFIG_PATH);
+  await server.quiet();
+}
+
 /** The requests a server received other than those for the Remote Config. */
 export function requestsBesidesRemoteConfig(server) {
   return server.requests.filter((request) => request.path !== REMOTE_CONFIG_PATH);
