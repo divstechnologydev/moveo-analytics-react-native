@@ -122,9 +122,9 @@ describe("MoveoOne, as Integrators construct it", () => {
   });
 });
 
-describe("MoveoOne and the Remote Config", () => {
-  const fetches = (server) => server.requestsTo("GET", REMOTE_CONFIG_PATH);
+const fetches = (server) => server.requestsTo("GET", REMOTE_CONFIG_PATH);
 
+describe("MoveoOne and the Remote Config", () => {
   test("the first getInstance(token) asks for the Remote Config once, and later calls do not", async () => {
     const { MoveoOne, server } = await loadMoveoOne();
 
@@ -212,7 +212,6 @@ describe("MoveoOne and the Remote Config", () => {
 
 describe("MoveoOne with Remote Config turned off", () => {
   const OFF = { remoteConfigEnabled: false };
-  const fetches = (server) => server.requestsTo("GET", REMOTE_CONFIG_PATH);
 
   test("getInstance(token, { remoteConfigEnabled: false }) makes no Remote Config request", async () => {
     const { MoveoOne, server } = await loadMoveoOne();
@@ -289,7 +288,6 @@ describe("MoveoOne with Remote Config turned off", () => {
     const sdk = MoveoOne.getInstance("token-a", OFF);
     try {
       sdk.setLogging(true);
-      sdk.initialize("token-a", OFF);
 
       expect(printed.mock.calls).toEqual([["MoveoOne ->", "Remote Config is off."]]);
     } finally {

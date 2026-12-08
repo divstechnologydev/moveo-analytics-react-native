@@ -16,6 +16,7 @@ import {
 
 const MODEL = "checkout-model";
 const OFF = { remoteConfigEnabled: false };
+const IS_OFF = "Remote Config is off.";
 
 /** A Remote Config that sets all five settings, each against its default. */
 const ALL_FIVE = {
@@ -28,10 +29,6 @@ const ALL_FIVE = {
     latency_tracking_enabled: false,
   },
 };
-
-/** The line for the values in effect while Remote Config is off. */
-const inEffectWhileOff = (...values) =>
-  inEffect(0, ...values).replace("Remote Config version 0.", "Remote Config is off.");
 
 /** The Remote Config requests a server has received so far. */
 const fetches = (server) => server.requestsTo("GET", REMOTE_CONFIG_PATH);
@@ -62,7 +59,8 @@ describe("an SDK instance created with Remote Config off", () => {
     sdk.setLogging(true);
     sdk.setMaxBufferSize(500);
     expect(logs).toEqual([
-      inEffectWhileOff("500ms (default)", "500 events (Option)", {
+      IS_OFF,
+      inEffect(0, "500ms (default)", "500 events (Option)", {
         flushInterval: "10000ms (default)",
         logging: "on (Option)",
         latencyTracking: "on (default)",
@@ -82,7 +80,7 @@ describe("an SDK instance created with Remote Config off", () => {
     await pastAnyFetch();
 
     expect(logs[logs.length - 1]).toBe(
-      inEffectWhileOff("800ms (Option)", "40 events (Option)", {
+      inEffect(0, "800ms (Option)", "40 events (Option)", {
         flushInterval: "5000ms (Option)",
         logging: "on (Option)",
         latencyTracking: "off (Option)",
@@ -158,15 +156,28 @@ describe("an SDK instance created with Remote Config off", () => {
     });
   });
 
-  test("logs that Remote Config is off at initialize, when logging is on", async () => {
+  test("logs that Remote Config is off when logging is turned on, and at each initialize after", async () => {
     const { sdk, logs } = await startSdk({ options: OFF });
 
     sdk.initialize(TOKEN, OFF);
+    sdk.setLogging(false);
     expect(logs).toEqual([]);
 
     sdk.setLogging(true);
+    expect(logs).toEqual([IS_OFF]);
+
     sdk.initialize(TOKEN, OFF);
-    expect(logs).toEqual(["Remote Config is off."]);
+    expect(logs).toEqual([IS_OFF, IS_OFF]);
+  });
+
+  test("logs nothing about being off once Remote Config is on", async () => {
+    const { sdk, logs } = await startSdk({ options: OFF });
+
+    sdk.initialize(TOKEN);
+    sdk.setLogging(true);
+    await waitForLog(logs, received(0));
+
+    expect(logs).not.toContain(IS_OFF);
   });
 
   test("never logs the Token", async () => {
@@ -243,6 +254,7 @@ describe("initialize without the second argument, on an instance created with Re
 
     expect(fetches(server).map((request) => request.authorization)).toEqual([TOKEN]);
     expect(logs).toEqual([
+      IS_OFF,
       received(3),
       inEffect(3, "200ms (Remote Config)", "500 events (default)"),
     ]);
@@ -264,8 +276,8 @@ describe("initialize with Remote Config off, on an instance that has it on", () 
 
     expect(logs).toEqual([
       "Remote Config dropped: it has been turned off.",
-      inEffectWhileOff("150ms (Option)", "500 events (default)"),
-      "Remote Config is off.",
+      inEffect(0, "150ms (Option)", "500 events (default)"),
+      IS_OFF,
     ]);
     expect((await sdk.predict(MODEL)).message).toBe("Request timed out after 150ms");
     const [report] = await server.waitForRequests("POST", LATENCY_PATH);
@@ -290,8 +302,8 @@ describe("initialize with Remote Config off, on an instance that has it on", () 
     expect(fetches(server)).toHaveLength(1);
     expect(logs).toEqual([
       "Remote Config dropped: it has been turned off.",
-      inEffectWhileOff("500ms (default)", "500 events (default)"),
-      "Remote Config is off.",
+      inEffect(0, "500ms (default)", "500 events (default)"),
+      IS_OFF,
     ]);
   });
 
@@ -306,9 +318,9 @@ describe("initialize with Remote Config off, on an instance that has it on", () 
     sdk.setMaxBufferSize(40);
 
     expect(logs).toEqual([
-      "Remote Config is off.",
+      IS_OFF,
       "Remote Config response discarded: Remote Config is off.",
-      inEffectWhileOff("500ms (default)", "40 events (Option)"),
+      inEffect(0, "500ms (default)", "40 events (Option)"),
     ]);
   });
 
@@ -319,10 +331,13 @@ describe("initialize with Remote Config off, on an instance that has it on", () 
     });
     await waitForLog(logs, "Remote Config fetch failed: HTTP status 503.");
 
+    logs.length = 0;
+
     sdk.initialize(TOKEN, OFF);
     await sleep(400);
 
     expect(fetches(server)).toHaveLength(1);
+    expect(logs).toEqual([IS_OFF]);
   });
 
   test("and then on again starts a fetch", async () => {

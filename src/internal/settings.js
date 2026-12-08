@@ -101,8 +101,9 @@ export function remoteConfigEnabledIn(options) {
 /**
  * The one place an SDK instance holds what decides its behaviour: the Token,
  * whether Remote Config is on, the Options an Integrator set in code, and the
- * Remote Config fetched for that Token. The value in effect for each setting is the Remote Config value
- * if set, otherwise the Option if set, otherwise the built-in default.
+ * Remote Config fetched for that Token. The value in effect for each setting
+ * is the Remote Config value if set, otherwise the Option if set, otherwise
+ * the built-in default.
  *
  * The Remote Config is held in memory only, belongs to the Token held with
  * it, and is dropped when the Token changes or Remote Config is turned off.
@@ -294,10 +295,9 @@ export class Settings {
       const { value, source } = this.inEffect(setting);
       return `${setting.name}: ${withUnit(value, setting)} (${source}).`;
     });
-    const heading = this.remoteConfigEnabled
-      ? `Remote Config version ${this.remoteConfigVersion}.`
-      : "Remote Config is off.";
-    this.log([heading, ...values].join(" "));
+    this.log(
+      [`Remote Config version ${this.remoteConfigVersion}.`, ...values].join(" ")
+    );
   }
 }
 
