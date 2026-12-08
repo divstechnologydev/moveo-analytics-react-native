@@ -2,7 +2,7 @@
 
 <img src="https://www.moveo.one/assets/og_white.png" alt="Moveo Analytics Logo" width="200" />
 
-**Current version: 1.0.13**
+**Current version: 1.1.0**
 
 A powerful analytics library for React Native applications that provides comprehensive user interaction tracking and behavioral analysis through the Moveo One platform.
 
@@ -16,13 +16,15 @@ A powerful analytics library for React Native applications that provides compreh
    - [Setup](#setup)
    - [Metadata and Additional Metadata](#metadata-and-additional-metadata)
    - [Track Data](#track-data)
-3. [Event Types and Actions](#event-types-and-actions)
-4. [Comprehensive Example Usage](#comprehensive-example-usage)
-5. [Prediction API](#prediction-api)
-6. [Obtain API Key](#obtain-api-key)
-7. [Dashboard Access](#dashboard-access)
-8. [Running the Tests](#running-the-tests)
-9. [Support](#support)
+3. [Remote Config](#remote-config)
+4. [Upgrading to 1.1.0](#upgrading-to-110)
+5. [Event Types and Actions](#event-types-and-actions)
+6. [Comprehensive Example Usage](#comprehensive-example-usage)
+7. [Prediction API](#prediction-api)
+8. [Obtain API Key](#obtain-api-key)
+9. [Dashboard Access](#dashboard-access)
+10. [Running the Tests](#running-the-tests)
+11. [Support](#support)
 
 ## Introduction
 
@@ -35,6 +37,7 @@ The library supports:
 - **Data processing** with configurable flush intervals
 - **Multiple event types and actions** for comprehensive interaction capture
 - **Pre-built components** for automatic tracking
+- **Remote Config** for changing the library's settings in installed apps without an app release
 
 ## Quick Start Guide
 
@@ -63,17 +66,51 @@ import { MoveoOne } from "moveo-one-analytics-react-native";
 const moveoInstance = MoveoOne.getInstance("YOUR_API_KEY");
 ```
 
+`getInstance` returns at once. The first call creates the instance and starts fetching your organization's [Remote Config](#remote-config) in the background, unless you turn that off with the optional second argument. Later calls return the same instance and ignore their arguments.
+
 ### Setup
 
-Configure additional parameters as needed:
+Configure optional parameters for your tracking needs. Every setter is optional:
 
 ```jsx
-// Set flush interval (5-60 seconds)
+// Flush interval, in milliseconds: how long buffered events wait before they are sent.
+// A value set in Remote Config overrides this one.
 moveoInstance.setFlushInterval(20000); // 20 seconds
 
-// Enable logging for debugging
+// Logging to the console, for debugging.
+// A value set in Remote Config overrides this one.
 moveoInstance.setLogging(true);
+
+// Latency tracking for predictions.
+// A value set in Remote Config overrides this one.
+moveoInstance.calculateLatency(true);
+
+// Predict timeout, in milliseconds.
+// A value set in Remote Config overrides this one.
+moveoInstance.setPredictTimeout(800);
+
+// Max buffer size: the number of buffered events at which a flush is forced.
+// A value set in Remote Config overrides this one.
+moveoInstance.setMaxBufferSize(200);
 ```
+
+| Setter | Unit | Default | Allowed range |
+|--------|------|---------|---------------|
+| `setFlushInterval(interval)` | milliseconds | 10000 (10 seconds) | 5000 to 60000 |
+| `setLogging(enabled)` | `true` / `false` | `false` | |
+| `calculateLatency(enabled)` | `true` / `false` | `true` | |
+| `setPredictTimeout(timeoutMs)` | milliseconds | 500 | 100 to 5000 |
+| `setMaxBufferSize(size)` | events | 500 | 10 to 5000 |
+
+`setPredictTimeout` and `setMaxBufferSize` are new in version 1.1.0. A predict timeout or max buffer size outside the allowed range is not rejected: it is clamped to the nearest limit, and the library logs that it did so when logging is enabled. For example, `setPredictTimeout(50)` applies 100 ms. A value that is not a whole number is ignored and logged, and the setting keeps its previous value.
+
+`setFlushInterval` works as in earlier versions: a value outside 5000 to 60000 ms (5 to 60 seconds) is refused and logged, and the flush interval keeps its previous value.
+
+A new predict timeout applies from the next `predict` call, a new max buffer size from the next tracked event, and a new flush interval from the next time the flush timer is scheduled.
+
+Each of these five settings can also be set in [Remote Config](#remote-config), and a value set there overrides the one set in code. A flush interval set in Remote Config can be anywhere from 1 to 300 seconds, so it can be shorter or longer than `setFlushInterval` accepts.
+
+Buffered events are sent when the flush interval has passed or the max buffer size is reached. The library does not send them when the app is closed, so events tracked in the last moments before that can be lost; a shorter flush interval narrows that window.
 
 ### Metadata and Additional Metadata
 
@@ -187,6 +224,91 @@ moveoInstance.tick({
 - **Semantic groups** are logical units **within a context** that group related elements
 - Depending on the application, this could be a group of elements or an entire screen (most common)
 - Examples: `navigation`, `user_input`, `content_interaction`
+
+## Remote Config
+
+Remote Config lets you change how the library behaves in apps that are already installed, without an app release. It is a set of values held in Moveo One for your organization. There is one Remote Config per organization, so it applies to every app that uses that organization's API key and to no other.
+
+### Where to set it
+
+Remote Config is set in the [Moveo One App](https://app.moveo.one/), in the settings of your organization. Changing it requires the admin role on the organization; other members can see the current values. No change to your app's code is needed: the library picks up whatever is set there.
+
+### What it controls
+
+Remote Config can set the same five settings you can set in code:
+
+| Setting | Setter in code | Remote Config range |
+|---------|----------------|---------------------|
+| Predict timeout | `setPredictTimeout(timeoutMs)` | 100 to 5000 ms |
+| Max buffer size | `setMaxBufferSize(size)` | 10 to 5000 events |
+| Flush interval | `setFlushInterval(interval)` | 1 to 300 seconds |
+| Logging | `setLogging(enabled)` | on / off |
+| Latency tracking | `calculateLatency(enabled)` | on / off |
+
+Each setting is independent: your organization can set one remotely and leave the others unset. Nothing else is remotely configurable.
+
+### Precedence
+
+For each setting, the library uses the first of these that is set:
+
+1. the value in **Remote Config**,
+2. the value **set in code** with the setter,
+3. the **default**.
+
+A remote value overrides the setter in both directions. Logging enabled in code can be switched off remotely, and latency tracking disabled in code can be switched on remotely. If your organization sets nothing in Remote Config, the library behaves exactly as your code and the defaults say.
+
+Remotely enabled logging prints to the console exactly the lines `setLogging(true)` prints. It is intended for short diagnostic periods and should be switched off again afterwards.
+
+### When it is fetched
+
+- The library fetches Remote Config when the instance is created with `MoveoOne.getInstance(token)`, and when you call `initialize` with an API key, and at no other time. There is no periodic refresh and no refresh when the app returns to the foreground.
+- The fetch runs in the background. `getInstance` and `initialize` return immediately, and tracking, flushing and `predict` never wait for it.
+- The library fetches once per API key per launch: once the fetch has succeeded, calling `initialize` again with the same API key makes no further request during that launch. Calling it with a different API key discards the values fetched for the previous one and fetches for the new one.
+- If the fetch fails, the app carries on with the values set in code or the defaults. A failure that may be momentary (no connection, a timeout, a server error) is retried once, 5 seconds later.
+
+A change made to Remote Config therefore reaches each device the next time the app is launched on it.
+
+### When a fetched value takes effect
+
+A fetched value is used from the moment it arrives, in the current launch:
+
+| Setting | Takes effect |
+|---------|--------------|
+| Predict timeout | at the next `predict` call |
+| Max buffer size | at the next tracked event |
+| Flush interval | the next time the flush timer is scheduled; a timer already running is left to fire |
+| Logging | immediately |
+| Latency tracking | immediately |
+
+### Nothing is stored on the device
+
+Remote Config is held in memory only. The library writes nothing to your app's storage for it. Each launch therefore uses the values set in code or the defaults until the fetch returns, and for the whole launch when the device is offline.
+
+### Turning Remote Config off
+
+Remote Config is on by default. To turn it off, pass `{ remoteConfigEnabled: false }` as the second argument when you create the instance:
+
+```jsx
+const moveoInstance = MoveoOne.getInstance("YOUR_API_KEY", { remoteConfigEnabled: false });
+```
+
+The second argument is optional: `MoveoOne.getInstance("YOUR_API_KEY")` without it leaves Remote Config on. When it is off, the library makes no Remote Config request at all, and only the values set in code and the defaults apply.
+
+If your app also calls `initialize`, pass `{ remoteConfigEnabled: false }` there as well. `initialize` with the API key alone turns Remote Config on:
+
+```jsx
+moveoInstance.initialize("YOUR_API_KEY", { remoteConfigEnabled: false });
+```
+
+## Upgrading to 1.1.0
+
+Version 1.1.0 needs no code changes: every existing method keeps its name, arguments and behaviour. An app that changes nothing can observe three things after upgrading:
+
+- **The default predict timeout is 500 ms.** It was fixed at 400 ms in earlier versions, so a `predict` call that sets nothing waits up to 100 ms longer before it reports a timeout. Call `setPredictTimeout(400)` to keep the earlier value. See [Predict Timeout](#predict-timeout).
+- **The library reports version 1.1.0.** This is the `libVersion` sent with the session start event. The version number matches the Moveo One iOS, Android and Flutter libraries that support Remote Config.
+- **The log prints a message for a failed request.** With logging on, a request that fails is logged as a short message, with the HTTP status when there is one, where earlier versions printed the whole error object.
+
+The library also starts fetching your organization's [Remote Config](#remote-config) when the instance is created. Until your organization sets something there, it changes nothing; see [Turning Remote Config off](#turning-remote-config-off) if you do not want it.
 
 ## Event Types and Actions
 
@@ -604,9 +726,23 @@ async predict(modelId): Promise<PredictionResponse>
 {
   success: false,
   status: "timeout",
-  message: "Request timed out after 400ms"
+  message: "Request timed out after 500ms"
 }
 ```
+
+The message states the predict timeout that applied to that call, so it shows a different number when the timeout has been set in code or in Remote Config.
+
+### Predict Timeout
+
+The predict timeout is configurable and defaults to **500 milliseconds**. In versions before 1.1.0 it was fixed at 400 milliseconds, so an app that sets nothing waits up to 100 ms longer after upgrading.
+
+```jsx
+// Predict timeout, in milliseconds. Allowed range: 100 to 5000.
+// A value set in Remote Config overrides this one.
+moveoInstance.setPredictTimeout(800);
+```
+
+The timeout is measured as in earlier versions: it limits the prediction request as a whole, from sending it to receiving the full response.
 
 ### Advanced Usage Example
 
@@ -655,6 +791,8 @@ moveoInstance.calculateLatency(true);
 moveoInstance.calculateLatency(false);
 ```
 
+A value set in [Remote Config](#remote-config) overrides `calculateLatency`: latency tracking disabled here can be switched on remotely, and the other way round.
+
 #### How It Works
 
 When latency tracking is enabled, the library automatically:
@@ -667,10 +805,10 @@ When latency tracking is enabled, the library automatically:
 ### Notes
 
 - The `predict` method is **non-blocking** and won't affect your application's performance
-- All requests have a 400ms timeout to prevent hanging
+- Every prediction request has a timeout to prevent hanging: **500 milliseconds** by default (400 milliseconds in versions before 1.1.0), configurable with `setPredictTimeout` or in Remote Config. See [Predict Timeout](#predict-timeout)
 - The method automatically uses the current session ID from the MoveoOne instance
 - The method returns a Promise, so you can use async/await or `.then()/.catch()`
-- **Latency tracking is enabled by default** and runs asynchronously in the background
+- **Latency tracking is enabled by default** and runs asynchronously in the background; Remote Config can switch it on or off
 
 ## Obtain API Key
 
@@ -682,7 +820,7 @@ Once your data is being tracked, you can access your analytics through [Moveo On
 
 ## Running the Tests
 
-For contributors to this library. The tests run under Jest on a development machine; no device or simulator is needed.
+For contributors to this library. The tests run under Jest on a development machine. They drive the real SDK against an HTTP server that runs inside the test process, so they need no device, no simulator and no network access to Moveo One.
 
 ```bash
 npm install
