@@ -3,24 +3,15 @@ import {
   inEffect,
   predictPath,
   received,
-  remoteConfigAnswered,
   sleep,
   startLoggingSdk,
-  startSdk,
+  startWithRemoteConfig,
   waitForLog,
 } from "./support/testSdk";
 
 const MODEL = "checkout-model";
 
 const reports = (server) => server.requestsTo("POST", LATENCY_PATH);
-
-/** Starts an SDK with a session, once its Remote Config has been dealt with. */
-async function startWithRemoteConfig(remoteConfig) {
-  const started = await startSdk({ remoteConfig });
-  await remoteConfigAnswered(started.server);
-  started.sdk.start("checkout_screen");
-  return started;
-}
 
 /** Long enough for a latency report to have been sent, had there been one. */
 const pastAnyReport = () => sleep(300);

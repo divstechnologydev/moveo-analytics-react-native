@@ -381,8 +381,9 @@ export class MoveoOneCore {
       };
     }
 
-    // The Token, the timeout and the Remote Config version in effect when
-    // this call starts apply to all of it, whatever arrives while it waits
+    // The Token and the timeout this call's request is sent with, and the
+    // Remote Config version they were in effect under: taken once, here, and
+    // kept, whatever arrives while the call waits
     const { token, predictTimeoutMs: timeoutMs, remoteConfigVersion } =
       this.settings.forPredict();
     if (!token || token.trim() === "") {

@@ -5,22 +5,17 @@ import {
   TOKEN,
   predictPath,
   received,
-  remoteConfigAnswered,
   sleep,
   startLoggingSdk,
   startSdk,
+  startWithRemoteConfig,
   waitForLog,
 } from "./support/testSdk";
 
 const MODEL = "checkout-model";
 
-/** Starts an SDK with a session, once its Remote Config has been dealt with. */
-async function startWithRemoteConfig(remoteConfig) {
-  const started = await startSdk({ remoteConfig });
-  await remoteConfigAnswered(started.server);
-  started.sdk.start("checkout_screen");
-  return started;
-}
+/** Long enough for a latency report to have been sent, had there been one. */
+const pastAnyReport = () => sleep(300);
 
 /** The `latency_data` of the one latency report sent after a `predict`. */
 async function recordedAfterPredict({ sdk, server }) {
@@ -199,7 +194,7 @@ describe("a Token changed during a predict call", () => {
     server.respondTo("POST", predictPath(MODEL), { delayMs: 200 });
 
     const underWay = sdk.predict(MODEL);
-    await sleep(50);
+    await server.waitForRequests("POST", predictPath(MODEL));
     server.respondTo("GET", REMOTE_CONFIG_PATH, { hold: true });
     sdk.initialize("another-token"); // drops the Remote Config held for the first
     await underWay;
@@ -222,7 +217,7 @@ describe("with latency tracking off", () => {
 
     await sdk.predict(MODEL);
     sdk.flush();
-    await sleep(300);
+    await pastAnyReport();
 
     expect(server.requestsTo("POST", LATENCY_PATH)).toHaveLength(0);
     const sent = server.requests.filter((request) => request.method === "POST");

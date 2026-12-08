@@ -201,10 +201,11 @@ export class Settings {
   }
 
   /**
-   * What one `predict` call uses, read together so that a Remote Config
-   * arriving during the call cannot leave the timeout of one version beside
-   * the number of another: the Token, the timeout in effect, and the version
-   * of the Remote Config that timeout was decided under.
+   * What one `predict` call uses, as it stands at this moment: the Token, the
+   * timeout in effect, and the version of the Remote Config that timeout was
+   * decided under. `predict` takes it once, when the call starts, and keeps
+   * it, so that a Remote Config arriving during the call cannot leave the
+   * timeout of one version beside the number of another.
    */
   forPredict() {
     return {

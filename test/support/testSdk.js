@@ -68,6 +68,17 @@ export async function startLoggingSdk(options) {
   return started;
 }
 
+/**
+ * `startSdk` with a session started on it, once its Remote Config request has
+ * been dealt with. `remoteConfig` is the response to that request.
+ */
+export async function startWithRemoteConfig(remoteConfig) {
+  const started = await startSdk({ remoteConfig });
+  await remoteConfigAnswered(started.server);
+  started.sdk.start("checkout_screen");
+  return started;
+}
+
 /** The line the SDK logs when a Remote Config of that version arrives. */
 export const received = (version) => `Remote Config version ${version} received.`;
 
