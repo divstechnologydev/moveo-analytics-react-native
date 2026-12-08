@@ -114,13 +114,6 @@ describe("MoveoOne, as Integrators construct it", () => {
     }
   });
 
-  test("neither the constructor nor getInstance takes anything but a token", async () => {
-    const { MoveoOne } = await loadMoveoOne();
-
-    expect(MoveoOne).toHaveLength(1);
-    expect(MoveoOne.getInstance).toHaveLength(1);
-  });
-
   test("the environment Integrators get is fixed: the Event Service host, a 10 second fetch limit and a 5 second retry delay", () => {
     expect(PRODUCTION_ENVIRONMENT.eventServiceUrl).toBe("https://api.moveo.one");
     expect(PRODUCTION_ENVIRONMENT.remoteConfigTimeoutMs).toBe(10000);
@@ -210,6 +203,95 @@ describe("MoveoOne and the Remote Config", () => {
       expect(printed.mock.calls).toEqual([
         ["MoveoOne ->", "Remote Config fetch failed: HTTP status 401."],
       ]);
+    } finally {
+      sdk.setLogging(false);
+      printed.mockRestore();
+    }
+  });
+});
+
+describe("MoveoOne with Remote Config turned off", () => {
+  const OFF = { remoteConfigEnabled: false };
+  const fetches = (server) => server.requestsTo("GET", REMOTE_CONFIG_PATH);
+
+  test("getInstance(token, { remoteConfigEnabled: false }) makes no Remote Config request", async () => {
+    const { MoveoOne, server } = await loadMoveoOne();
+
+    const sdk = MoveoOne.getInstance("token-a", OFF);
+    await sleep(150);
+
+    expect(sdk.getToken()).toBe("token-a");
+    expect(server.requests).toHaveLength(0);
+  });
+
+  test("new MoveoOne(token, { remoteConfigEnabled: false }) makes no Remote Config request", async () => {
+    const { MoveoOne, server } = await loadMoveoOne();
+
+    const sdk = new MoveoOne("token-a", OFF);
+    await sleep(150);
+
+    expect(sdk.getToken()).toBe("token-a");
+    expect(server.requests).toHaveLength(0);
+  });
+
+  test("initialize(token, { remoteConfigEnabled: false }) makes no Remote Config request, and initialize(token) then makes one", async () => {
+    const { MoveoOne, server } = await loadMoveoOne();
+    const sdk = MoveoOne.getInstance("token-a", OFF);
+
+    sdk.initialize("token-b", OFF);
+    await sleep(150);
+    expect(server.requests).toHaveLength(0);
+
+    sdk.initialize("token-b");
+    const [request] = await server.waitForRequests("GET", REMOTE_CONFIG_PATH);
+    expect(request.authorization).toBe("token-b");
+  });
+
+  test("a second getInstance ignores both of its arguments: on stays on", async () => {
+    const { MoveoOne, server } = await loadMoveoOne();
+    server.respondTo("GET", REMOTE_CONFIG_PATH, {
+      body: { version: 3, predict_timeout_ms: 150 },
+    });
+    server.respondTo("POST", "/api/models/checkout-model/predict", { hold: true });
+    const first = MoveoOne.getInstance("token-a");
+    await server.waitForRequests("GET", REMOTE_CONFIG_PATH);
+    await sleep(100);
+
+    const second = MoveoOne.getInstance("token-b", OFF);
+    second.calculateLatency(false);
+    second.start("checkout_screen");
+
+    expect(second).toBe(first);
+    expect(second.getToken()).toBe("token-a");
+    // The remote timeout is still obeyed, so Remote Config was not turned off.
+    expect((await second.predict("checkout-model")).message).toBe(
+      "Request timed out after 150ms"
+    );
+    second.flush();
+  });
+
+  test("a second getInstance ignores both of its arguments: off stays off", async () => {
+    const { MoveoOne, server } = await loadMoveoOne();
+
+    const first = MoveoOne.getInstance("token-a", OFF);
+    const second = MoveoOne.getInstance("token-b");
+    MoveoOne.getInstance("token-a", { remoteConfigEnabled: true });
+    await sleep(150);
+
+    expect(second).toBe(first);
+    expect(second.getToken()).toBe("token-a");
+    expect(fetches(server)).toHaveLength(0);
+  });
+
+  test("an Integrator with logging on is told that Remote Config is off", async () => {
+    const { MoveoOne } = await loadMoveoOne();
+    const printed = jest.spyOn(console, "log").mockImplementation(() => {});
+    const sdk = MoveoOne.getInstance("token-a", OFF);
+    try {
+      sdk.setLogging(true);
+      sdk.initialize("token-a", OFF);
+
+      expect(printed.mock.calls).toEqual([["MoveoOne ->", "Remote Config is off."]]);
     } finally {
       sdk.setLogging(false);
       printed.mockRestore();

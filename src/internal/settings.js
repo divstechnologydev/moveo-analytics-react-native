@@ -88,13 +88,26 @@ export function remoteConfigFrom(body) {
 }
 
 /**
+ * Whether the optional second argument of `getInstance`, the constructor and
+ * `initialize` leaves Remote Config on. Only `{ remoteConfigEnabled: false }`
+ * turns it off: a missing argument, one that is not an object, a missing key
+ * and any value but the boolean false all mean on, and other keys are
+ * ignored.
+ */
+export function remoteConfigEnabledIn(options) {
+  return options?.remoteConfigEnabled !== false;
+}
+
+/**
  * The one place an SDK instance holds what decides its behaviour: the Token,
- * the Options an Integrator set in code, and the Remote Config fetched for
- * that Token. The value in effect for each setting is the Remote Config value
+ * whether Remote Config is on, the Options an Integrator set in code, and the
+ * Remote Config fetched for that Token. The value in effect for each setting is the Remote Config value
  * if set, otherwise the Option if set, otherwise the built-in default.
  *
  * The Remote Config is held in memory only, belongs to the Token held with
- * it, and is dropped when the Token changes.
+ * it, and is dropped when the Token changes or Remote Config is turned off.
+ * While Remote Config is off none is held, so only Options and defaults
+ * apply and the version reads 0.
  */
 export class Settings {
   /**
@@ -102,23 +115,33 @@ export class Settings {
    * @param {(line: string) => void} log - receives a line whenever a
    *   requested value is not used as given, and whenever the values in effect
    *   may have changed
+   * @param {boolean} remoteConfigEnabled - false when the Integrator turned
+   *   Remote Config off; none is then fetched or held
    */
-  constructor(token, log) {
+  constructor(token, log, remoteConfigEnabled) {
     this.log = log;
     this.token = token;
+    this.remoteConfigEnabled = remoteConfigEnabled;
     this.options = {};
     this.remoteConfig = null;
   }
 
-  /** Changes the Token; the Remote Config of another Token is dropped. */
-  setToken(token) {
-    if (token === this.token) {
-      return;
-    }
+  /**
+   * Takes what one `initialize` call states: the Token, and whether Remote
+   * Config is on. A Remote Config held for another Token, or held as Remote
+   * Config is turned off, is dropped in the same step.
+   */
+  initialize(token, remoteConfigEnabled) {
+    const tokenChanged = token !== this.token;
     this.token = token;
-    if (this.remoteConfig) {
+    this.remoteConfigEnabled = remoteConfigEnabled;
+    if (this.remoteConfig && (tokenChanged || !remoteConfigEnabled)) {
       this.remoteConfig = null;
-      this.log("Remote Config dropped: the Token has changed.");
+      this.log(
+        remoteConfigEnabled
+          ? "Remote Config dropped: the Token has changed."
+          : "Remote Config dropped: it has been turned off."
+      );
       this.logValuesInEffect();
     }
   }
@@ -128,14 +151,18 @@ export class Settings {
     return this.remoteConfig !== null;
   }
 
-  /** 0 until a Remote Config has been fetched for the current Token. */
+  /**
+   * 0 until a Remote Config has been fetched for the current Token, and
+   * always while Remote Config is off.
+   */
   get remoteConfigVersion() {
     return this.remoteConfig ? this.remoteConfig.version : 0;
   }
 
   /**
    * Replaces the Remote Config as a whole with one made by
-   * `remoteConfigFrom`, fetched with the current Token.
+   * `remoteConfigFrom`, fetched with the current Token. Only for while
+   * Remote Config is on.
    */
   setRemoteConfig(remoteConfig) {
     this.remoteConfig = remoteConfig;
@@ -267,9 +294,10 @@ export class Settings {
       const { value, source } = this.inEffect(setting);
       return `${setting.name}: ${withUnit(value, setting)} (${source}).`;
     });
-    this.log(
-      [`Remote Config version ${this.remoteConfigVersion}.`, ...values].join(" ")
-    );
+    const heading = this.remoteConfigEnabled
+      ? `Remote Config version ${this.remoteConfigVersion}.`
+      : "Remote Config is off.";
+    this.log([heading, ...values].join(" "));
   }
 }
 

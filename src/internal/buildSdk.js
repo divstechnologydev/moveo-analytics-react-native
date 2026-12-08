@@ -16,18 +16,25 @@ import { MoveoOneCore, PRODUCTION_ENVIRONMENT } from "./MoveoOneCore";
  * @param {number} [environment.remoteConfigRetryDelayMs] - how long after a
  *   failed Remote Config request the one retry is made; without it, the 5
  *   seconds Integrators get
+ * @param {Object} [options] - what an Integrator may pass as the second
+ *   argument when creating an instance, such as `{ remoteConfigEnabled: false }`
  */
 export function buildSdk(
   token,
-  { eventServiceUrl, dolphinUrl, log, remoteConfigTimeoutMs, remoteConfigRetryDelayMs }
+  { eventServiceUrl, dolphinUrl, log, remoteConfigTimeoutMs, remoteConfigRetryDelayMs },
+  options
 ) {
-  return new MoveoOneCore(token, {
-    eventServiceUrl,
-    dolphinUrl,
-    log: log || PRODUCTION_ENVIRONMENT.log,
-    remoteConfigTimeoutMs:
-      remoteConfigTimeoutMs ?? PRODUCTION_ENVIRONMENT.remoteConfigTimeoutMs,
-    remoteConfigRetryDelayMs:
-      remoteConfigRetryDelayMs ?? PRODUCTION_ENVIRONMENT.remoteConfigRetryDelayMs,
-  });
+  return new MoveoOneCore(
+    token,
+    {
+      eventServiceUrl,
+      dolphinUrl,
+      log: log || PRODUCTION_ENVIRONMENT.log,
+      remoteConfigTimeoutMs:
+        remoteConfigTimeoutMs ?? PRODUCTION_ENVIRONMENT.remoteConfigTimeoutMs,
+      remoteConfigRetryDelayMs:
+        remoteConfigRetryDelayMs ?? PRODUCTION_ENVIRONMENT.remoteConfigRetryDelayMs,
+    },
+    options
+  );
 }

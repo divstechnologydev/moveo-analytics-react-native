@@ -30,6 +30,10 @@ const toTearDown = [];
  *
  * `server` reuses the server of an earlier `startSdk` in the same test.
  *
+ * `options` is the second argument an Integrator may give when creating the
+ * instance, such as `{ remoteConfigEnabled: false }`; it is passed on as it
+ * is, and left out when not given.
+ *
  * Returns the SDK, the server and `logs`, the lines the SDK has logged.
  */
 export async function startSdk({
@@ -38,6 +42,7 @@ export async function startSdk({
   remoteConfigRetryDelayMs = 150,
   remoteConfigTimeoutMs = 300,
   server,
+  ...rest
 } = {}) {
   if (!server) {
     server = await startTestServer();
@@ -47,13 +52,17 @@ export async function startSdk({
     server.respondTo("GET", REMOTE_CONFIG_PATH, remoteConfig);
   }
   const logs = [];
-  const sdk = buildSdk(token, {
+  const environment = {
     eventServiceUrl: server.url,
     dolphinUrl: server.url,
     log: (line) => logs.push(line),
     remoteConfigRetryDelayMs,
     remoteConfigTimeoutMs,
-  });
+  };
+  const sdk =
+    "options" in rest
+      ? buildSdk(token, environment, rest.options)
+      : buildSdk(token, environment);
   toTearDown.push({ sdk });
   return { sdk, server, logs };
 }
