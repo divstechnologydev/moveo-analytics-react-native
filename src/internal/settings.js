@@ -1,8 +1,8 @@
 /**
- * Each numeric setting: its allowed range and built-in default, the key it is
- * held under, and the name of its field in a Remote Config response. This is
- * the only place they are written down; nothing read at run time can widen
- * the ranges.
+ * Each setting: its built-in default, the key it is held under, the name of
+ * its field in a Remote Config response and, for a number, the range a value
+ * is clamped to. This is the only place they are written down; nothing read
+ * at run time can widen the ranges.
  */
 export const PREDICT_TIMEOUT_MS = Object.freeze({
   key: "predictTimeoutMs",
@@ -24,13 +24,46 @@ export const MAX_BUFFER_SIZE = Object.freeze({
   default: 500,
 });
 
-const NUMERIC_SETTINGS = [PREDICT_TIMEOUT_MS, MAX_BUFFER_SIZE];
+/**
+ * The range is the one a received value is clamped to. `setFlushInterval`
+ * predates Remote Config and keeps its own, narrower one, below.
+ */
+export const FLUSH_INTERVAL_MS = Object.freeze({
+  key: "flushIntervalMs",
+  remoteField: "flush_interval_ms",
+  name: "Flush interval",
+  unit: "ms",
+  min: 1000,
+  max: 300000,
+  default: 10 * 1000,
+});
+
+const FLUSH_INTERVAL_OPTION_MS = Object.freeze({ min: 5000, max: 60000 });
+
+export const LOGGING_ENABLED = Object.freeze({
+  key: "loggingEnabled",
+  remoteField: "logging_enabled",
+  name: "Logging",
+  default: false,
+});
+
+export const LATENCY_TRACKING_ENABLED = Object.freeze({
+  key: "latencyTrackingEnabled",
+  remoteField: "latency_tracking_enabled",
+  name: "Latency tracking",
+  default: true,
+});
+
+const NUMERIC_SETTINGS = [PREDICT_TIMEOUT_MS, MAX_BUFFER_SIZE, FLUSH_INTERVAL_MS];
+const BOOLEAN_SETTINGS = [LOGGING_ENABLED, LATENCY_TRACKING_ENABLED];
+const SETTINGS = [...NUMERIC_SETTINGS, ...BOOLEAN_SETTINGS];
 
 /**
  * The Remote Config held in a response body of the Event Service, or null
- * when the body is not a JSON object. Each value is clamped to its range; a
- * value of the wrong type is left out, as if it had not been set, and unknown
- * fields are ignored.
+ * when the body is not a JSON object. Each number is clamped to its range; a
+ * value of the wrong type (a number that is not whole, anything but true or
+ * false for an on/off setting) is left out, as if it had not been set, and
+ * unknown fields are ignored.
  */
 export function remoteConfigFrom(body) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) {
@@ -43,6 +76,12 @@ export function remoteConfigFrom(body) {
     const received = body[setting.remoteField];
     if (Number.isInteger(received)) {
       remoteConfig[setting.key] = clamp(received, setting);
+    }
+  }
+  for (const setting of BOOLEAN_SETTINGS) {
+    const received = body[setting.remoteField];
+    if (typeof received === "boolean") {
+      remoteConfig[setting.key] = received;
     }
   }
   return Object.freeze(remoteConfig);
@@ -112,6 +151,30 @@ export class Settings {
     this.setOption(MAX_BUFFER_SIZE, size);
   }
 
+  /**
+   * Sets the flush interval Option as `setFlushInterval` always has: a value
+   * outside 5000 to 60000 ms is refused, not clamped, and nothing is logged
+   * for one that is accepted.
+   */
+  setFlushInterval(intervalMs) {
+    const { min, max } = FLUSH_INTERVAL_OPTION_MS;
+    if (intervalMs < min || intervalMs > max) {
+      this.log(`Flush interval must be between ${min}ms and ${max}ms.`);
+    } else {
+      this.options[FLUSH_INTERVAL_MS.key] = intervalMs;
+    }
+  }
+
+  /** Sets the logging Option as `setLogging` always has, without a log line. */
+  setLogging(enabled) {
+    this.options[LOGGING_ENABLED.key] = Boolean(enabled);
+  }
+
+  /** Sets the latency tracking Option as `calculateLatency` always has, without a log line. */
+  setLatencyTracking(enabled) {
+    this.options[LATENCY_TRACKING_ENABLED.key] = Boolean(enabled);
+  }
+
   /** The longest `predict` waits for the prediction request, in milliseconds. */
   get predictTimeoutMs() {
     return this.inEffect(PREDICT_TIMEOUT_MS).value;
@@ -120,6 +183,21 @@ export class Settings {
   /** The number of buffered events at which a flush is forced. */
   get maxBufferSize() {
     return this.inEffect(MAX_BUFFER_SIZE).value;
+  }
+
+  /** How long the flush timer waits when it is next scheduled, in milliseconds. */
+  get flushIntervalMs() {
+    return this.inEffect(FLUSH_INTERVAL_MS).value;
+  }
+
+  /** Whether the SDK logs. */
+  get loggingEnabled() {
+    return this.inEffect(LOGGING_ENABLED).value;
+  }
+
+  /** Whether a prediction latency report is sent after `predict`. */
+  get latencyTrackingEnabled() {
+    return this.inEffect(LATENCY_TRACKING_ENABLED).value;
   }
 
   /** The value in effect for one setting, and where it comes from. */
@@ -159,9 +237,9 @@ export class Settings {
   }
 
   logValuesInEffect() {
-    const values = NUMERIC_SETTINGS.map((setting) => {
+    const values = SETTINGS.map((setting) => {
       const { value, source } = this.inEffect(setting);
-      return `${setting.name}: ${value}${setting.unit} (${source}).`;
+      return `${setting.name}: ${asInEffect(value, setting)} (${source}).`;
     });
     this.log(
       [`Remote Config version ${this.remoteConfigVersion}.`, ...values].join(" ")
@@ -172,6 +250,14 @@ export class Settings {
 /** The value itself when it is within the range, otherwise the nearest limit. */
 function clamp(value, range) {
   return Math.min(Math.max(value, range.min), range.max);
+}
+
+/** A value in effect as it appears in a log line: `500ms`, `on`. */
+function asInEffect(value, setting) {
+  if (BOOLEAN_SETTINGS.includes(setting)) {
+    return value ? "on" : "off";
+  }
+  return `${value}${setting.unit}`;
 }
 
 /**

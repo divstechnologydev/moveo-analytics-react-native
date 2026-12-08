@@ -71,10 +71,24 @@ export async function startLoggingSdk(options) {
 /** The line the SDK logs when a Remote Config of that version arrives. */
 export const received = (version) => `Remote Config version ${version} received.`;
 
-/** The line the SDK logs for the values in effect and where each comes from. */
-export const inEffect = (version, predictTimeout, maxBufferSize) =>
+/**
+ * The line the SDK logs for the values in effect and where each comes from.
+ * The last three are, unless given, what an SDK started by `startLoggingSdk`
+ * has with nothing else set: logging on by its Option, the rest by default.
+ */
+export const inEffect = (
+  version,
+  predictTimeout,
+  maxBufferSize,
+  {
+    flushInterval = "10000ms (default)",
+    logging = "on (Option)",
+    latencyTracking = "on (default)",
+  } = {}
+) =>
   `Remote Config version ${version}. Predict timeout: ${predictTimeout}. ` +
-  `Max buffer size: ${maxBufferSize}.`;
+  `Max buffer size: ${maxBufferSize}. Flush interval: ${flushInterval}. ` +
+  `Logging: ${logging}. Latency tracking: ${latencyTracking}.`;
 
 /** Resolves once the SDK has logged `line`. */
 export function waitForLog(logs, line) {

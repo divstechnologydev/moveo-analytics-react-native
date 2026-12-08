@@ -68,7 +68,11 @@ describe("a Remote Config fetch that fails", () => {
       await pastAnyRetry();
       sdk.setMaxBufferSize(40);
 
-      expect(logs[logs.length - 1]).toBe(inEffect(0, "200ms (Option)", "40 events (Option)"));
+      expect(logs[logs.length - 1]).toBe(
+        inEffect(0, "200ms (Option)", "40 events (Option)", {
+          latencyTracking: "off (Option)",
+        })
+      );
       sdk.start("checkout_screen");
       expect((await sdk.predict(MODEL)).message).toBe("Request timed out after 200ms");
       expect(logs.some((line) => line.includes("received"))).toBe(false);
